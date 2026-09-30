@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+/* ============================================================
+   CARLOS V EDUCATION — Sistema de marca
+   Manual Corporativo CVE · Rojo RGB(184,27,25) · Negro · Blanco
+   ICV: Azul RGB(39,52,129) · Amarillo RGB(255,237,0)
+   Tipografías: Bebas Neue (títulos) · Questrial (web)
+   ============================================================ */
+
+@theme {
+  --color-paper: #ffffff;
+  --color-bone: #f7f4f1;
+  --color-bone-2: #efe9e3;
+  --color-ink: #15110f;
+  --color-ink-soft: #56504b;
+  --color-line: #e6ded7;
+
+  --color-brand: #b81b19;
+  --color-brand-600: #9f1715;
+  --color-brand-700: #851211;
+  --color-brand-50: #fbeceb;
+
+  --color-icv-blue: #273481;
+  --color-icv-yellow: #ffed00;
+
+  --font-display: var(--font-bebas), "Bebas Neue", Impact, sans-serif;
+  --font-body: var(--font-questrial), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-xl2: 1.4rem;
+}
+
+:root {
+  --background: #ffffff;
+  --foreground: #15110f;
+}
+
+* {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+/* ---------- Tipografía display ---------- */
+.font-display { font-family: var(--font-display); letter-spacing: .01em; line-height: .92; }
+.display-xl {
+  font-family: var(--font-display); font-weight: 400; line-height: .86;
+  letter-spacing: .005em; font-size: clamp(2.9rem, 7vw, 6.2rem);
+}
+.display-lg {
+  font-family: var(--font-display); line-height: .9;
+  font-size: clamp(2.1rem, 4.5vw, 3.6rem);
+}
+.eyebrow {
+  font-family: var(--font-body); text-transform: uppercase;
+  letter-spacing: .22em; font-size: .72rem;
+}
+
+/* ---------- Utilidades de componente ---------- */
+.container-cve { width: 100%; max-width: 1180px; margin-inline: auto; padding-inline: 1.25rem; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .55rem;
+  font-family: var(--font-body); font-size: .98rem; border-radius: 999px;
+  padding: .82rem 1.6rem; transition: all .18s ease; cursor: pointer;
+  border: 1px solid transparent; text-align: center; line-height: 1.1;
+}
+.btn-primary { background: var(--color-brand); color: #fff; box-shadow: 0 10px 24px -12px rgba(184,27,25,.7); }
+.btn-primary:hover { background: var(--color-brand-700); transform: translateY(-1px); }
+.btn-dark { background: var(--color-ink); color: #fff; }
+.btn-dark:hover { background: #000; transform: translateY(-1px); }
+.btn-ghost { background: transparent; color: var(--color-ink); border-color: var(--color-line); }
+.btn-ghost:hover { border-color: var(--color-ink); }
+.btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+
+.chip {
+  display: inline-flex; align-items: center; gap: .4rem; font-size: .74rem;
+  text-transform: uppercase; letter-spacing: .12em; padding: .34rem .7rem;
+  border-radius: 999px; border: 1px solid var(--color-line); background: #fff;
+}
+
+.card {
+  background: #fff; border: 1px solid var(--color-line);
+  border-radius: var(--radius-xl2);
+  box-shadow: 0 1px 0 rgba(21,17,15,.03), 0 18px 40px -24px rgba(21,17,15,.28);
+}
+
+.hairline { height: 1px; background: var(--color-line); }
+.lion-water { position: absolute; pointer-events: none; opacity: .045; filter: grayscale(1); }
+::selection { background: rgba(184,27,25,.16); }
+
+/* ---------- Animaciones ---------- */
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+.rise { animation: rise .6s cubic-bezier(.2,.7,.2,1) both; }
+.rise-2 { animation: rise .6s cubic-bezier(.2,.7,.2,1) .08s both; }
+.rise-3 { animation: rise .6s cubic-bezier(.2,.7,.2,1) .16s both; }
+
+@keyframes pulse-rec { 0%,100% { box-shadow: 0 0 0 0 rgba(184,27,25,.5); } 50% { box-shadow: 0 0 0 16px rgba(184,27,25,0); } }
+.rec-pulse { animation: pulse-rec 1.4s infinite; }
+
+@keyframes bar { 0%,100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+.eq-bar { transform-origin: bottom; animation: bar .9s ease-in-out infinite; }

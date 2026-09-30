@@ -1,0 +1,101 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { SiteHeader } from "@/components/SiteHeader";
+import { Prospeccion } from "@/components/Prospeccion";
+import { useI18n } from "@/lib/i18n";
+import { useAuth } from "@/lib/useAuth";
+import type { Depth } from "@/lib/adaptive";
+
+export default function EmpezarPage() {
+  const { t, lang, dir } = useI18n();
+  const { user, register } = useAuth();
+  const router = useRouter();
+
+  const [step, setStep] = useState<"prospect" | "register">("prospect");
+  const [profile, setProfile] = useState<{ objective: string; depth: Depth; text: string } | null>(null);
+  const [form, setForm] = useState({ name: "", email: "", phone: "", password: "" });
+  const [consent, setConsent] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const onProspectDone = (p: { objective: string; depth: Depth; text: string }) => {
+    setProfile(p);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("cve_depth", p.depth);
+      localStorage.setItem("cve_objective", p.objective);
+    }
+    if (user) {
+      fetch("/api/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile: p }),
+      }).finally(() => router.push("/evaluacion"));
+    } else {
+      setStep("register");
+    }
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    if (!consent) return setErr(t("auth.errConsent"));
+    setLoading(true);
+    const res = await register({ ...form, lang, consent, profile: profile ?? undefined });
+    setLoading(false);
+    if (res.ok) return router.push("/evaluacion");
+    setErr(res.error === "email_exists" ? t("auth.haveAccount") : t("auth.errGeneric"));
+  };
+
+  return (
+    <div dir={dir}>
+      <SiteHeader />
+      <div className="container-cve max-w-2xl py-10 md:py-14">
+        {step === "prospect" ? (
+          <>
+            <Prospeccion onDone={onProspectDone} />
+            <p className="mt-6 text-center text-sm text-ink-soft">
+              ✨ Novedad:{" "}
+              <Link href="/test-adaptativo" className="text-brand underline underline-offset-2">
+                prueba el test adaptativo que se ajusta a tu nivel y objetivo
+              </Link>{" "}
+              <span className="opacity-70">(beta)</span>
+            </p>
+          </>
+        ) : (
+          <form onSubmit={submit} className="card p-6 sm:p-9">
+            <p className="eyebrow text-brand">{t("test.identify")}</p>
+            <h1 className="display-lg mt-1">{t("auth.createAccount")}</h1>
+            <p className="mt-2 text-ink-soft">{t("auth.accountLead")}</p>
+
+            <div className="mt-6 grid gap-3">
+              <input required placeholder={t("test.field.name")} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+              <input required type="email" placeholder={t("test.field.email")} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+              <input placeholder={t("test.field.phone")} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+              <input required type="password" minLength={6} placeholder={t("auth.password")} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+            </div>
+
+            <label className="mt-4 flex items-start gap-2.5 text-sm text-ink-soft">
+              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 accent-[var(--color-brand)]" />
+              <span>
+                {t("auth.consent")}{" "}
+                <Link href="/privacidad" target="_blank" className="text-brand underline underline-offset-2">{t("auth.privacy")}</Link>
+              </span>
+            </label>
+
+            {err && <p className="mt-3 text-sm text-brand">⚠️ {err}</p>}
+
+            <button type="submit" disabled={loading} className="btn btn-primary mt-5 w-full">
+              {loading ? "…" : `${t("auth.createAccount")} →`}
+            </button>
+            <p className="mt-3 text-center text-sm text-ink-soft">
+              <Link href="/acceder" className="hover:text-ink underline">{t("auth.haveAccount")}</Link>
+            </p>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}

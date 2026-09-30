@@ -1,0 +1,101 @@
+// ============================================================
+// Autenticación — Carlos V Education
+// scrypt para contraseñas · token de sesión firmado (HMAC) en cookie HttpOnly.
+// ============================================================
+
+import { scryptSync, randomBytes, createHmac, timingSafeEqual } from "crypto";
+import { NextResponse } from "next/server";
+import { getUserById, ensureSuperadmin, type Role, type User } from "./db";
+
+const SECRET = process.env.AUTH_SECRET || "cve-dev-secret-change-me-in-prod";
+export const COOKIE = "cve_session";
+const MAX_AGE = 60 * 60 * 24 * 30; // 30 días
+
+// ---------- Contraseñas ----------
+export function makeHash(password: string, salt = randomBytes(16).toString("hex")) {
+  const hash = scryptSync(password, salt, 64).toString("hex");
+  return { salt, hash };
+}
+
+export function verifyPassword(password: string, salt: string, hash: string): boolean {
+  try {
+    const h = scryptSync(password, salt, 64).toString("hex");
+    const a = Buffer.from(h, "hex");
+    const b = Buffer.from(hash, "hex");
+    return a.length === b.length && timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}
+
+// ---------- Token de sesión ----------
+const b64u = (s: string) => Buffer.from(s, "utf8").toString("base64url");
+const unb64u = (s: string) => Buffer.from(s, "base64url").toString("utf8");
+const sign = (data: string) => createHmac("sha256", SECRET).update(data).digest("base64url");
+
+export function signSession(uid: string, role: Role): string {
+  const payload = b64u(JSON.stringify({ uid, role, exp: Date.now() + MAX_AGE * 1000 }));
+  return `${payload}.${sign(payload)}`;
+}
+
+export function verifySession(token: string | null): { uid: string; role: Role } | null {
+  if (!token || !token.includes(".")) return null;
+  const [payload, sig] = token.split(".");
+  const expected = sign(payload);
+  if (sig.length !== expected.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  try {
+    const data = JSON.parse(unb64u(payload));
+    if (!data.exp || data.exp < Date.now()) return null;
+    return { uid: data.uid, role: data.role };
+  } catch {
+    return null;
+  }
+}
+
+// ---------- Cookies ----------
+function readCookie(req: Request, name: string): string | null {
+  const c = req.headers.get("cookie") || "";
+  const m = c.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+export function setSessionCookie(res: NextResponse, user: User): void {
+  res.cookies.set(COOKIE, signSession(user.id, user.role), {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: MAX_AGE,
+  });
+}
+
+export function clearSessionCookie(res: NextResponse): void {
+  res.cookies.set(COOKIE, "", { httpOnly: true, path: "/", maxAge: 0 });
+}
+
+// ---------- Usuario actual / guardas ----------
+export async function currentUser(req: Request): Promise<User | null> {
+  const sess = verifySession(readCookie(req, COOKIE));
+  if (!sess) return null;
+  return getUserById(sess.uid);
+}
+
+export async function requireRole(req: Request, roles: Role[]): Promise<User | null> {
+  const u = await currentUser(req);
+  if (!u || !roles.includes(u.role)) return null;
+  return u;
+}
+
+// Datos públicos del usuario (sin salt/hash)
+export function publicUser(u: User) {
+  const { salt, hash, ...rest } = u;
+  void salt;
+  void hash;
+  return rest;
+}
+
+// Semilla del superadmin (idempotente)
+export async function seedSuperadmin() {
+  const pw = process.env.SUPERADMIN_PASSWORD || "CarlosV-2026";
+  return ensureSuperadmin(() => makeHash(pw));
+}
