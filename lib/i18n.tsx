@@ -128,6 +128,9 @@ const T: Record<string, Entry> = {
   "test.field.name": { es: "Nombre", en: "Name", ar: "الاسم", zh: "姓名", sv: "Namn", fr: "Nom", pt: "Nome", de: "Name", it: "Nome", ru: "Имя", ja: "氏名", hi: "नाम", ko: "이름" },
   "test.field.email": { es: "Email", en: "Email", ar: "البريد الإلكتروني", zh: "邮箱", sv: "E-post", fr: "E-mail", pt: "E-mail", de: "E-Mail", it: "E-mail", ru: "Эл. почта", ja: "メール", hi: "ईमेल", ko: "이메일" },
   "test.field.phone": { es: "Teléfono", en: "Phone", ar: "الهاتف", zh: "电话", sv: "Telefon", fr: "Téléphone", pt: "Telefone", de: "Telefon", it: "Telefono", ru: "Телефон", ja: "電話", hi: "फ़ोन", ko: "전화" },
+  "test.field.lastName": { es: "Apellidos", en: "Surname", ar: "اسم العائلة", zh: "姓氏", sv: "Efternamn", fr: "Nom de famille", pt: "Apelido", de: "Nachname", it: "Cognome", ru: "Фамилия", ja: "姓", hi: "उपनाम", ko: "성" },
+  "test.field.country": { es: "País de residencia", en: "Country of residence", ar: "بلد الإقامة", zh: "居住国家", sv: "Bosättningsland", fr: "Pays de résidence", pt: "País de residência", de: "Wohnsitzland", it: "Paese di residenza", ru: "Страна проживания", ja: "居住国", hi: "निवास का देश", ko: "거주 국가" },
+  "test.field.birthDate": { es: "Fecha de nacimiento", en: "Date of birth", ar: "تاريخ الميلاد", zh: "出生日期", sv: "Födelsedatum", fr: "Date de naissance", pt: "Data de nascimento", de: "Geburtsdatum", it: "Data di nascita", ru: "Дата рождения", ja: "生年月日", hi: "जन्म तिथि", ko: "생년월일" },
   "test.begin": { es: "Comenzar test", en: "Begin test", ar: "ابدأ الاختبار", zh: "开始测试", sv: "Börja testet", fr: "Commencer le test", pt: "Começar o teste", de: "Test starten", it: "Inizia il test", ru: "Начать тест", ja: "テストを始める", hi: "टेस्ट शुरू करें", ko: "테스트 시작" },
 
   // ---------- Modos de respuesta ----------

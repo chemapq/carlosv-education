@@ -33,6 +33,10 @@ export type UserProfile = {
   sector?: string;
   text?: string;
   idVerification?: IdVerification; // última verificación de identidad (DNI + selfie), aunque no se complete el examen
+  // Datos que exige Zoho CRM (Last_Name, Pais_actual, Date_of_Birth)
+  lastName?: string;
+  country?: string;
+  birthDate?: string; // YYYY-MM-DD
 };
 
 export type ProctorEvidence = {

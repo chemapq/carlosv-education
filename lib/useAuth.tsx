@@ -17,6 +17,9 @@ export type AuthUser = {
     sector?: string;
     text?: string;
     idVerification?: { doc?: string | null; photo?: string | null; name?: string; at?: string };
+    lastName?: string;
+    country?: string;
+    birthDate?: string;
   };
   result?: TestResultLite;
   results?: TestResultLite[];
@@ -35,7 +38,10 @@ type RegisterPayload = {
   email: string;
   password: string;
   name?: string;
+  lastName?: string;
   phone?: string;
+  country?: string;
+  birthDate?: string;
   lang?: string;
   consent: boolean;
   profile?: AuthUser["profile"];

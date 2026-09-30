@@ -1,8 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { promises as fs } from "fs";
 import os from "os";
 import path from "path";
 import { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } from "@/lib/supaenv";
+import { currentUser } from "@/lib/auth";
+import { identificar, anadirTest, sincronizar } from "@/lib/zoho";
 
 export const runtime = "nodejs";
 
@@ -16,6 +18,10 @@ type Lead = {
   goals?: string[];
   lang?: string;
   stage?: "start" | "result";
+  // Solo para Zoho (no son columnas de la tabla `leads`)
+  lastName?: string;
+  country?: string;
+  birthDate?: string;
 };
 
 /**
@@ -33,7 +39,18 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "empty" }, { status: 400 });
   }
 
-  const record = { ...lead, ts: new Date().toISOString() };
+  // Zoho, después de responder. Con sesión, el resultado lo sincroniza /api/profile.
+  const email = lead.email?.trim().toLowerCase();
+  const persona = { email: email ?? "", name: lead.name, lastName: lead.lastName, phone: lead.phone, country: lead.country, birthDate: lead.birthDate };
+  if (lead.stage === "result" && lead.level) {
+    if (!(await currentUser(req))) after(() => sincronizar("test", email, () => anadirTest(persona, lead.level!)));
+  } else {
+    after(() => sincronizar("lead", email, () => identificar(persona)));
+  }
+
+  // Solo columnas de la tabla: PostgREST rechaza claves desconocidas y el lead acabaría en /tmp.
+  const { name, phone, level, grammarPercent, pronunciation, goals, lang, stage } = lead;
+  const record = { name, email: lead.email, phone, level, grammarPercent, pronunciation, goals, lang, stage, ts: new Date().toISOString() };
 
   const url = SUPABASE_URL;
   const key = SUPABASE_SERVICE_ROLE_KEY;

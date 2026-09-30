@@ -7,7 +7,17 @@ import { scryptSync, randomBytes, createHmac, timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 import { getUserById, ensureSuperadmin, type Role, type User } from "./db";
 
-const SECRET = process.env.AUTH_SECRET || "cve-dev-secret-change-me-in-prod";
+const PROD = process.env.NODE_ENV === "production";
+
+// En producción el secreto es obligatorio: con el valor por defecto (público en
+// el código) cualquiera podría firmar una sesión de superadmin. Se lee al usar,
+// no al importar, para que `next build` no falle sin variables.
+function secret(): string {
+  const s = process.env.AUTH_SECRET;
+  if (s) return s;
+  if (PROD) throw new Error("AUTH_SECRET no configurado");
+  return "cve-dev-secret-solo-local";
+}
 export const COOKIE = "cve_session";
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 días
 
@@ -31,7 +41,7 @@ export function verifyPassword(password: string, salt: string, hash: string): bo
 // ---------- Token de sesión ----------
 const b64u = (s: string) => Buffer.from(s, "utf8").toString("base64url");
 const unb64u = (s: string) => Buffer.from(s, "base64url").toString("utf8");
-const sign = (data: string) => createHmac("sha256", SECRET).update(data).digest("base64url");
+const sign = (data: string) => createHmac("sha256", secret()).update(data).digest("base64url");
 
 export function signSession(uid: string, role: Role): string {
   const payload = b64u(JSON.stringify({ uid, role, exp: Date.now() + MAX_AGE * 1000 }));
@@ -95,7 +105,9 @@ export function publicUser(u: User) {
 }
 
 // Semilla del superadmin (idempotente)
+// En producción sin SUPERADMIN_PASSWORD no se siembra: nunca una contraseña conocida.
 export async function seedSuperadmin() {
-  const pw = process.env.SUPERADMIN_PASSWORD || "CarlosV-2026";
+  const pw = process.env.SUPERADMIN_PASSWORD || (PROD ? null : "CarlosV-2026-local");
+  if (!pw) return { created: false, email: "" };
   return ensureSuperadmin(() => makeHash(pw));
 }

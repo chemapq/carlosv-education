@@ -16,7 +16,7 @@ export default function EmpezarPage() {
 
   const [step, setStep] = useState<"prospect" | "register">("prospect");
   const [profile, setProfile] = useState<{ objective: string; depth: Depth; text: string } | null>(null);
-  const [form, setForm] = useState({ name: "", email: "", phone: "", password: "" });
+  const [form, setForm] = useState({ name: "", lastName: "", email: "", phone: "", country: "", birthDate: "", password: "" });
   const [consent, setConsent] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -71,9 +71,16 @@ export default function EmpezarPage() {
             <p className="mt-2 text-ink-soft">{t("auth.accountLead")}</p>
 
             <div className="mt-6 grid gap-3">
-              <input required placeholder={t("test.field.name")} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input required placeholder={t("test.field.name")} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+                <input required placeholder={t("test.field.lastName")} value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+              </div>
               <input required type="email" placeholder={t("test.field.email")} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
               <input placeholder={t("test.field.phone")} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input required placeholder={t("test.field.country")} value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+                <input type="date" aria-label={t("test.field.birthDate")} title={t("test.field.birthDate")} value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+              </div>
               <input required type="password" minLength={6} placeholder={t("auth.password")} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
             </div>
 

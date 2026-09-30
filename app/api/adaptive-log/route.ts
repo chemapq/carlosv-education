@@ -1,5 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } from "@/lib/supaenv";
+import { currentUser } from "@/lib/auth";
+import { anadirTest, personaDeUsuario, sincronizar } from "@/lib/zoho";
 
 export const runtime = "nodejs";
 
@@ -21,6 +23,12 @@ export async function POST(req: Request) {
     responses: Array.isArray(b.responses) ? b.responses.slice(0, 60) : null,
     created_at: new Date().toISOString(),
   };
+
+  // A Zoho solo con sesión: el email del cuerpo no está autenticado y
+  // cualquiera podría apuntar un nivel a un email ajeno.
+  const u = await currentUser(req);
+  const nivel = row.global_level;
+  if (u && nivel) after(() => sincronizar("test adaptativo", u.email, () => anadirTest(personaDeUsuario(u), nivel)));
 
   console.log(
     "[adaptive-log]",

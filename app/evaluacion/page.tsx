@@ -40,6 +40,8 @@ const PRON_SENTENCES = [
 type ML = { es: string; en: string; ar: string; zh: string; sv: string; fr: string; pt: string; de: string; it: string; ru: string; ja: string; hi: string; ko: string };
 const L = (lang: string, m: ML) => (m as Record<string, string>)[lang] ?? m.es;
 
+type Person = { name: string; lastName: string; email: string; phone: string; country: string; birthDate: string };
+
 export default function EvaluacionPage() {
   const { t, lang, dir } = useI18n();
   const { user } = useAuth();
@@ -72,11 +74,12 @@ export default function EvaluacionPage() {
   const [exprAnswers, setExprAnswers] = useState<Record<number, string>>({});
   const [pronScores, setPronScores] = useState<number[]>([]);
   const [written, setWritten] = useState<{ id: string; text: string }>({ id: "", text: "" });
-  const [person, setPerson] = useState({ name: "", email: "", phone: "" });
+  // lastName/country/birthDate: los pide Zoho para crear el Lead (solo sin sesión; con sesión salen del perfil).
+  const [person, setPerson] = useState<Person>({ name: "", lastName: "", email: "", phone: "", country: "", birthDate: "" });
 
   // Prefill con el usuario logueado → no volver a pedir datos ni registrarse
   useEffect(() => {
-    if (user) setPerson((p) => ({ name: p.name || user.name || "", email: p.email || user.email || "", phone: p.phone || user.phone || "" }));
+    if (user) setPerson((p) => ({ ...p, name: p.name || user.name || "", email: p.email || user.email || "", phone: p.phone || user.phone || "" }));
   }, [user]);
 
   // ---- Verificación de identidad (proctoring + cotejo facial) — solo CERTIFICACIÓN ----
@@ -475,14 +478,18 @@ export default function EvaluacionPage() {
               <h2 className="mb-4 text-lg font-medium">{t("test.identify")}</h2>
               <div className="grid gap-3 sm:grid-cols-3">
                 {([
-                  ["name", t("test.field.name")],
-                  ["email", t("test.field.email")],
-                  ["phone", t("test.field.phone")],
-                ] as const).map(([k, label]) => (
+                  ["name", t("test.field.name"), "text"],
+                  ["lastName", t("test.field.lastName"), "text"],
+                  ["email", t("test.field.email"), "email"],
+                  ["phone", t("test.field.phone"), "tel"],
+                  ["country", t("test.field.country"), "text"],
+                  ["birthDate", t("test.field.birthDate"), "date"],
+                ] as const).map(([k, label, type]) => (
                   <label key={k} className="text-sm">
                     <span className="mb-1 block text-ink-soft">{label}</span>
                     <input
-                      value={(person as Record<string, string>)[k]}
+                      type={type}
+                      value={person[k]}
                       onChange={(e) => setPerson((p) => ({ ...p, [k]: e.target.value }))}
                       className="w-full rounded-xl border border-[var(--color-line)] bg-white px-3 py-2 outline-none focus:border-brand"
                     />
@@ -981,7 +988,7 @@ function Resultado({
   pronScores: number[];
   exprAnswers: Record<number, string>;
   written: { id: string; text: string };
-  person: { name: string; email: string; phone: string };
+  person: Person;
   loggedIn: boolean;
   testType: "adaptive" | "cert" | null;
   proctorInfo: {

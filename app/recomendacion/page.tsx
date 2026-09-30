@@ -90,12 +90,16 @@ export default function RecomendacionPage() {
       return;
     }
     setChecking(true);
-    await fetch("/api/agency-check", {
+    const r = await fetch("/api/agency-check", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: user?.email, fromAgency: false }),
-    }).catch(() => {});
+    })
+      .then((res) => res.json())
+      .catch(() => null);
     setChecking(false);
+    // El CRM lo marca como grupo (B2B): no se le ofrecen cursos.
+    if (r?.allowCourses === false) return setPhase("blocked");
     setPhase(objective ? "sub" : "objective");
   }
   function goToReserva() {

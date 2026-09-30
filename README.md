@@ -1,36 +1,33 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Carlos V Education · Evaluador de nivel de español
 
-## Getting Started
-
-First, run the development server:
+Cliente: Carlos V Education. Construido por Rodrigo Poblete (Awakelab), cedido a Awakelab el 29/9/2026.
+Next.js 16 + Supabase (eu-west-3) + Stripe + Claude, desplegado en Vercel.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm ci
+npm run dev          # http://localhost:3018 (sin variables: datos en .data/, Zoho en modo demo)
+npm run test:zoho    # reglas de la integración con Zoho
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Variables de entorno (Vercel, nunca en el repo)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Variable | Para qué | Obligatoria en producción |
+| --- | --- | --- |
+| `AUTH_SECRET` | Firma de la cookie de sesión | Sí (sin ella el login falla) |
+| `SUPERADMIN_PASSWORD` | Contraseña del superadmin al sembrarlo | Sí (sin ella no se siembra) |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Persistencia (tablas en `supabase/schema.sql`) | Sí |
+| `STRIPE_SECRET_KEY` | Pago del certificado y reserva de cursos | Para cobrar |
+| `ANTHROPIC_API_KEY` | Orientación y corrección abierta | Para la IA |
+| `ZOHO_CRM_REFRESH_TOKEN`, `ZOHO_CRM_CLIENT_ID`, `ZOHO_CRM_CLIENT_SECRET` | Zoho CRM (Self Client, región EU) | Para Zoho |
+| `ZOHO_SUBFORM_LEADS`, `ZOHO_SUBFORM_CONTACTS` | Nombre API de los subformularios si no coincide con el deducido | No |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Integración con Zoho CRM (`lib/zoho.ts`)
 
-## Learn More
+Flujo acordado con Carlos V (documento "Digitalización: Test de Nivel"):
 
-To learn more about Next.js, take a look at the following resources:
+1. Al registrarse o empezar el test: se busca por email en **Personas** (Contacts). Con `ID_presupuesto_grupo` relleno es **B2B**: sin información comercial ni pasarela de pago.
+2. Si no es Persona, se busca en **Leads**: si existe se actualizan los datos que dio el usuario (nunca `Canal` ni `Lead_Source`); si no, se crea con `Canal = B2C` y `Lead_Source = Evaluador de Nivel`.
+3. Tras cada test se añade una fila al subformulario (`Idioma`, `Nivel_idioma`, `Fecha_test_evaluaci_n`) conservando las demás filas (certificaciones incluidas).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Dónde se engancha: `api/auth/register`, `api/leads` (inicio y resultado sin sesión), `api/profile` (resultado con sesión), `api/adaptive-log` (solo con sesión), `api/agency-check` y `api/checkout-curso` (bloqueo B2B).
+Todo se ejecuta con `after()` tras responder: si Zoho falla, el usuario no lo nota y el error queda en los logs de Vercel como `[zoho] ... falló` con el email, para re-sincronizar.

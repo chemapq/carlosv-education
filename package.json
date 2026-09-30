@@ -6,7 +6,8 @@
     "dev": "next dev -p 3018",
     "build": "next build",
     "start": "next start -p 3018",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:zoho": "node --experimental-strip-types --no-warnings lib/zoho.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.110.0",
