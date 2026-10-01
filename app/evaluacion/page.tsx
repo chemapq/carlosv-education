@@ -456,25 +456,26 @@ export default function EvaluacionPage() {
 
   // ---------------- INTRO ----------------
   if (phase === "intro") {
+    const instr = nivelFijo ? [t("fase2.s1"), t("fase2.s2"), t("fase2.s3")] : [t("test.instr.s1"), t("test.instr.s2"), t("test.instr.s3")];
     return (
       <div dir={dir}>
         <SiteHeader />
         <div className="container-cve max-w-3xl py-10 md:py-14">
           <span className="eyebrow text-brand">{t("test.kicker")}</span>
-          <h1 className="display-lg mt-2">{t("test.intro.title")}</h1>
-          <p className="mt-3 text-lg text-ink-soft">{t("test.intro.lead")}</p>
+          <h1 className="display-lg mt-2">{nivelFijo ? t("fase2.title") : t("test.intro.title")}</h1>
+          <p className="mt-3 text-lg text-ink-soft">{nivelFijo ? t("fase2.lead").replace("{level}", nivelFijo) : t("test.intro.lead")}</p>
 
           <div className="card mt-7 p-6">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-lg font-medium">{t("test.instructions")}</h2>
               <Listen
-                text={[t("test.instr.s1"), t("test.instr.s2"), t("test.instr.s3")].join(". ")}
+                text={instr.join(". ")}
                 bcp47={sp}
                 label={t("nav.assess")}
               />
             </div>
             <ul className="space-y-3 text-sm text-ink-soft">
-              {[t("test.instr.s1"), t("test.instr.s2"), t("test.instr.s3")].map((s, i) => (
+              {instr.map((s, i) => (
                 <li key={i} className="flex gap-3">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand text-xs text-white">
                     {i + 1}
@@ -490,7 +491,7 @@ export default function EvaluacionPage() {
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand text-xl text-white">👋</span>
               <p className="font-medium">{t("test.hello").replace("{name}", user.name?.split(" ")[0] || user.email.split("@")[0])}</p>
             </div>
-          ) : (
+          ) : nivelFijo ? null : ( // en la fase 2 los datos ya se dieron en el adaptativo
             <div className="card mt-5 p-6">
               <h2 className="mb-4 text-lg font-medium">{t("test.identify")}</h2>
               <div className="grid gap-3 sm:grid-cols-3">
