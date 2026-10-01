@@ -59,7 +59,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ configured: false, total, courseFee, matricula: MATRICULA }, { status: 200 });
   }
 
-  const origin = b.origin || req.headers.get("origin") || "https://carlosv-education.vercel.app";
+  // URL pública del servidor primero: el origin del cuerpo no es de fiar para las URLs de vuelta de Stripe.
+  const origin = process.env.URL_PUBLICA || req.headers.get("origin") || b.origin || "http://localhost:3018";
   const lang = b.lang ?? "es";
   const locale = STRIPE_LOCALES.has(lang) ? lang : "auto";
   const durLabel = course.pricing.model === "weekly" ? ` · ${weeks} semana(s)` : "";

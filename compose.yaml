@@ -1,0 +1,26 @@
+# Evaluador de nivel · Carlos V. Se despliega con `boxes-desplegar qa|prod carlosv-education` (flujo QA → producción
+# del proyecto "Servidor AWS", tipo host). PUERTO lo fija el entorno: 8820 en producción, 8920 en QA.
+# Datos en ../datos (sobreviven a republicaciones). Secretos en ../.env (permisos 600), nunca aquí:
+# DATABASE_URL (Postgres de la red; sin ella usa PGlite en /datos/pg), AUTH_SECRET, SUPERADMIN_PASSWORD,
+# ZOHO_API_KEY, STRIPE_SECRET_KEY, ANTHROPIC_API_KEY.
+services:
+  app:
+    build: .
+    user: "1000:1000"
+    volumes:
+      - ../datos:/datos
+    ports:
+      - "127.0.0.1:${PUERTO:-8820}:3000"
+    environment:
+      PGLITE_DIR: /datos/pg
+      URL_PUBLICA: ${URL_PUBLICA:-http://carlosv-education.52-47-208-239.sslip.io}
+    env_file:
+      - path: ../.env
+        required: false
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/salud"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

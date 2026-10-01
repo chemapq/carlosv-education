@@ -29,7 +29,8 @@ export async function POST(req: Request) {
     body = await req.json();
   } catch {}
 
-  const origin = body.origin || req.headers.get("origin") || "https://carlosv-education.vercel.app";
+  // URL pública del servidor primero: el origin del cuerpo no es de fiar para las URLs de vuelta de Stripe.
+  const origin = process.env.URL_PUBLICA || req.headers.get("origin") || body.origin || "http://localhost:3018";
   const lang = body.lang ?? "es";
   const locale = STRIPE_LOCALES.has(lang) ? lang : "auto";
 
