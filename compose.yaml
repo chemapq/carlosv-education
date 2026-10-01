@@ -1,7 +1,8 @@
 # Evaluador de nivel · Carlos V. Se despliega con `boxes-desplegar qa|prod carlosv-education` (flujo QA → producción
 # del proyecto "Servidor AWS", tipo host). PUERTO lo fija el entorno: 8820 en producción, 8920 en QA.
 # Datos en ../datos (sobreviven a republicaciones). Secretos en ../.env (permisos 600), nunca aquí:
-# DATABASE_URL (Postgres de la red; sin ella usa PGlite en /datos/pg), AUTH_SECRET, SUPERADMIN_PASSWORD,
+# DATABASE_URL (Postgres de la instancia, host "postgres" en la red boxes-db; sin ella usa PGlite en /datos/pg),
+# AUTH_SECRET, SUPERADMIN_PASSWORD,
 # ZOHO_API_KEY, STRIPE_SECRET_KEY, ANTHROPIC_API_KEY.
 services:
   app:
@@ -17,6 +18,7 @@ services:
     env_file:
       - path: ../.env
         required: false
+    networks: [default, boxes-db]
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/salud"]
@@ -24,3 +26,8 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
+
+# Red del Postgres de la instancia (scripts/instalar-postgres.sh del proyecto "Servidor AWS").
+networks:
+  boxes-db:
+    external: true
