@@ -11,6 +11,8 @@ const Alumno = {
     pais: { type: ["string", "null"] },
     fecha_nacimiento: { type: ["string", "null"], description: "YYYY-MM-DD" },
     objetivo: { type: ["string", "null"], description: "Perfil de Orientación" },
+    viene_con_grupo: { type: ["boolean", "null"], description: "Lo que respondió en el alta a «¿vienes con un grupo o agencia?»" },
+    motivo_grupo: { type: ["string", "null"], enum: ["summer", "school", "uni", "other", null] },
     registrado: { type: "boolean", description: "true si tiene cuenta; false si solo dejó sus datos en el test" },
     canal: { type: ["string", "null"], enum: ["B2B", "B2C", null], description: "Lo que Zoho haya marcado con PUT .../canal" },
     id_presupuesto_grupo: { type: ["string", "null"] },

@@ -68,9 +68,15 @@ export default function PanelPage() {
             <div className="text-sm text-ink-soft">{t("panel.myObjective")}</div>
             <div className="mt-1 font-medium">{objLabel}</div>
           </div>
-          <div className="card flex flex-col justify-between p-5">
+          {/* Lo primero es ver qué puede contratar (petición de CV, 15/9); la cotización queda como secundaria. */}
+          <div className="card flex flex-col justify-between gap-2 p-5">
             <div className="text-sm text-ink-soft">{t("pay.title")}</div>
-            <a href="/api/quote" target="_blank" rel="noopener" className="btn btn-dark mt-2 !py-2 text-sm">
+            {level && (
+              <Link href="/recomendacion" className="btn btn-primary !py-2 text-sm">
+                {t("panel.seeCourses")} →
+              </Link>
+            )}
+            <a href="/api/quote" target="_blank" rel="noopener" className="btn btn-ghost !py-2 text-sm">
               📄 {t("panel.quote")}
             </a>
           </div>

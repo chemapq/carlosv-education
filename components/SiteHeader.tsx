@@ -15,10 +15,10 @@ export function SiteHeader() {
 
   const navLinks = (
     <>
-      <Link href="/empezar" onClick={() => setOpen(false)} className="hover:text-ink transition">{t("nav.assess")}</Link>
-      <Link href="/acreditacion" onClick={() => setOpen(false)} className="hover:text-ink transition">{t("nav.acred")}</Link>
+      {/* Fase 1 (Juan Antonio): solo Evaluación y Orientación. Acreditación y Rutas formativas, en 1-1,5 años.
+          Evaluación va directa al test: /empezar abre el chat de prospección y se confundía con Orientación. */}
+      <Link href="/evaluacion" onClick={() => setOpen(false)} className="hover:text-ink transition">{t("nav.assess")}</Link>
       <Link href="/orientacion" onClick={() => setOpen(false)} className="hover:text-ink transition">{t("nav.orientation")}</Link>
-      <Link href="/#rutas" onClick={() => setOpen(false)} className="hover:text-ink transition">{t("nav.routes")}</Link>
     </>
   );
 

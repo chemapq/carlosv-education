@@ -123,7 +123,10 @@ export default function ReservaPage() {
     <div dir={dir}>
       <SiteHeader />
       <div className="container-cve max-w-3xl py-10 md:py-14">
-        <span className="eyebrow text-brand">{t("resv.eyebrow")}</span>
+        <button type="button" onClick={() => router.push("/recomendacion")} className="btn btn-ghost mb-5 !px-4 !py-2 text-sm">
+          ← {t("common.back")}
+        </button>
+        <span className="block eyebrow text-brand">{t("resv.eyebrow")}</span>
         <h1 className="display-lg mt-2">{r.courseName}</h1>
         <p className="mt-2 text-ink-soft">{sede?.name}{r.weeks ? ` · ${r.weeks} ${wWord(r.weeks)}` : ""}</p>
 

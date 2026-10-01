@@ -55,6 +55,8 @@ with l as (
          coalesce(u.profile->>'country', l.country) as pais,
          coalesce(u.profile->>'birthDate', l.birth_date) as fecha_nacimiento,
          u.profile->>'objective' as objetivo,
+         (u.profile->>'fromAgency')::boolean as viene_con_grupo,
+         u.profile->>'groupReason' as motivo_grupo,
          u.id is not null as registrado,
          greatest(u.created_at, l.ts) as actualizado
   from (select * from users where role = 'student') u
@@ -76,6 +78,8 @@ const alumno = (r: Record<string, unknown>) => ({
   pais: r.pais ?? null,
   fecha_nacimiento: r.fecha_nacimiento ?? null,
   objetivo: r.objetivo ?? null,
+  viene_con_grupo: r.viene_con_grupo ?? null,
+  motivo_grupo: r.motivo_grupo ?? null,
   registrado: r.registrado,
   canal: r.canal ?? null,
   id_presupuesto_grupo: r.id_presupuesto_grupo ?? null,

@@ -44,6 +44,12 @@ export default function RecomendacionPage() {
     if (user?.profile?.objective) setObjective(user.profile.objective);
   }, [user]);
 
+  // Si ya lo contestó al registrarse, no se pregunta otra vez (se contrasta igualmente con Zoho).
+  useEffect(() => {
+    const fa = user?.profile?.fromAgency;
+    if (phase === "agency" && typeof fa === "boolean") void Promise.resolve().then(() => passAgencyGate(fa));
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const reco: Recommendation | null = useMemo(() => {
     if (!level || !objective) return null;
     return recommendCourse({ level, objective, sub, weeksIfShort: weeks });

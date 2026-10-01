@@ -26,6 +26,8 @@ export type UserProfile = {
   lastName?: string;
   country?: string;
   birthDate?: string; // YYYY-MM-DD
+  fromAgency?: boolean; // respuesta en el alta a "¿vienes con un grupo o agencia?"
+  groupReason?: string; // summer | school | uni | other
 };
 
 export type ProctorEvidence = {

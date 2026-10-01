@@ -9,7 +9,7 @@ usarBaseDePrueba();
 (async () => {
 
   // Usuarios: alta, duplicado, jsonb y actualización.
-  const u = await createUser({ email: "Ana@Test.com", name: "Ana", phone: "1", lang: "es", role: "student", salt: "s", hash: "h", consent: true, profile: { lastName: "Pérez", country: "Italia", birthDate: "1999-04-02" } });
+  const u = await createUser({ email: "Ana@Test.com", name: "Ana", phone: "1", lang: "es", role: "student", salt: "s", hash: "h", consent: true, profile: { lastName: "Pérez", country: "Italia", birthDate: "1999-04-02", fromAgency: true, groupReason: "summer" } });
   assert.equal(u.email, "ana@test.com");
   assert.equal(typeof u.createdAt, "string");
   await assert.rejects(createUser({ email: "ana@test.com", role: "student", salt: "s", hash: "h", consent: true }), /email_exists/);
@@ -32,6 +32,8 @@ usarBaseDePrueba();
   assert.equal(ana.apellidos, "Pérez");
   assert.equal(ana.registrado, true);
   assert.equal(ana.ultimo_nivel, "B1");
+  assert.equal(ana.viene_con_grupo, true);
+  assert.equal(ana.motivo_grupo, "summer");
   const luis = await verAlumno("LUIS@test.com");
   assert.equal(luis?.apellidos, "Gómez");
   assert.equal(luis?.registrado, false);

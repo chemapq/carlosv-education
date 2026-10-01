@@ -20,6 +20,8 @@ export type AuthUser = {
     lastName?: string;
     country?: string;
     birthDate?: string;
+    fromAgency?: boolean;
+    groupReason?: string;
   };
   result?: TestResultLite;
   results?: TestResultLite[];

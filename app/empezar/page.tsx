@@ -18,6 +18,10 @@ export default function EmpezarPage() {
   const [profile, setProfile] = useState<{ objective: string; depth: Depth; text: string } | null>(null);
   const [form, setForm] = useState({ name: "", lastName: "", email: "", phone: "", country: "", birthDate: "", password: "" });
   const [consent, setConsent] = useState(false);
+  // Al principio, como pidió CV: ¿grupo o agencia? (B2B no recibe cursos ni pago) y, si sí, para qué.
+  const [fromAgency, setFromAgency] = useState<boolean | null>(null);
+  const [groupReason, setGroupReason] = useState("");
+  const req = (label: string) => `${label} (${t("form.required")})`;
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -41,9 +45,10 @@ export default function EmpezarPage() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr(null);
+    if (fromAgency === null) return setErr(t("reco.agencyQ"));
     if (!consent) return setErr(t("auth.errConsent"));
     setLoading(true);
-    const res = await register({ ...form, lang, consent, profile: profile ?? undefined });
+    const res = await register({ ...form, lang, consent, profile: { ...profile, fromAgency, groupReason: fromAgency ? groupReason || undefined : undefined } });
     setLoading(false);
     if (res.ok) return router.push("/evaluacion");
     setErr(res.error === "email_exists" ? t("auth.haveAccount") : t("auth.errGeneric"));
@@ -72,17 +77,47 @@ export default function EmpezarPage() {
 
             <div className="mt-6 grid gap-3">
               <div className="grid gap-3 sm:grid-cols-2">
-                <input required placeholder={t("test.field.name")} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
-                <input required placeholder={t("test.field.lastName")} value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+                <input required placeholder={req(t("test.field.name"))} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+                <input required placeholder={req(t("test.field.lastName"))} value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
               </div>
-              <input required type="email" placeholder={t("test.field.email")} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+              <input required type="email" placeholder={req(t("test.field.email"))} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
               <input placeholder={t("test.field.phone")} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
               <div className="grid gap-3 sm:grid-cols-2">
-                <input required placeholder={t("test.field.country")} value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+                <input required placeholder={req(t("test.field.country"))} value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
                 <input type="date" aria-label={t("test.field.birthDate")} title={t("test.field.birthDate")} value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
               </div>
-              <input required type="password" minLength={6} placeholder={t("auth.password")} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+              <input required type="password" minLength={6} placeholder={req(t("auth.password"))} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
             </div>
+
+            <fieldset className="mt-5">
+              <legend className="text-sm font-medium">{req(t("reco.agencyQ"))}</legend>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {([[false, t("reco.agencyNo")], [true, t("reco.agencyYes")]] as const).map(([v, label]) => (
+                  <button
+                    key={String(v)}
+                    type="button"
+                    aria-pressed={fromAgency === v}
+                    onClick={() => setFromAgency(v)}
+                    className={`rounded-xl border px-4 py-2 text-sm transition ${fromAgency === v ? "border-brand bg-[var(--color-brand-50)] text-brand" : "border-[var(--color-line)] hover:border-brand"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {fromAgency && (
+                <select
+                  value={groupReason}
+                  onChange={(e) => setGroupReason(e.target.value)}
+                  aria-label={t("reg.groupWhy")}
+                  className="mt-3 w-full rounded-xl border border-[var(--color-line)] bg-white px-3 py-2.5 outline-none focus:border-brand"
+                >
+                  <option value="">{t("reg.groupWhy")}</option>
+                  {(["summer", "school", "uni", "other"] as const).map((k) => (
+                    <option key={k} value={k}>{t(`reg.why.${k}`)}</option>
+                  ))}
+                </select>
+              )}
+            </fieldset>
 
             <label className="mt-4 flex items-start gap-2.5 text-sm text-ink-soft">
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 accent-[var(--color-brand)]" />

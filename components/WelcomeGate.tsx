@@ -17,7 +17,6 @@ export function WelcomeGate() {
   const { t, setLang, lang } = useI18n();
   const [show, setShow] = useState(false);
   const [step, setStep] = useState<"lang" | "video">("lang");
-  const [muted, setMuted] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -31,10 +30,8 @@ export function WelcomeGate() {
     const v = videoRef.current;
     if (!v) return;
     v.muted = false;
-    setMuted(false);
     v.play().catch(() => {
       v.muted = true;
-      setMuted(true);
       v.play().catch(() => {});
     });
   }, [step]);
@@ -43,8 +40,7 @@ export function WelcomeGate() {
     setLang(l);
     setStep("video");
   };
-  // Detiene la reproducción y entra al sitio. Se dispara con el botón inferior
-  // o tocando/clicando en cualquier parte de la pantalla del vídeo.
+  // Detiene la reproducción y entra al sitio (X o botón de debajo del vídeo).
   const finish = () => {
     try {
       videoRef.current?.pause();
@@ -54,13 +50,6 @@ export function WelcomeGate() {
     if (typeof window !== "undefined") localStorage.setItem("cve_welcomed", "1");
     setShow(false);
   };
-  const toggleMute = () => {
-    const v = videoRef.current;
-    if (!v) return;
-    v.muted = !v.muted;
-    setMuted(v.muted);
-  };
-
   if (!show) return null;
 
   const videoLang: Lang = VIDEO_LANGS.has(lang) ? lang : "es";
@@ -91,38 +80,29 @@ export function WelcomeGate() {
           </div>
         </div>
       ) : (
-        // Tocar/clicar en cualquier parte detiene el vídeo y entra al sitio.
-        <div onClick={finish} className="relative flex-1 cursor-pointer bg-black">
-          <video
-            ref={videoRef}
-            src={`/brand/video/welcome-${videoLang}.mp4`}
-            autoPlay
-            loop
-            playsInline
-            className="h-full w-full object-contain"
-          />
-          {/* El botón de sonido NO debe avanzar → detiene la propagación */}
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleMute();
-            }}
-            aria-label="sound"
-            className="absolute end-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-black/50 text-lg text-white backdrop-blur transition hover:bg-black/70"
-          >
-            {muted ? "🔇" : "🔊"}
-          </button>
-          <div className="absolute inset-x-0 bottom-0 flex justify-center bg-gradient-to-t from-black/70 to-transparent p-6 pb-9">
+        // Ventana centrada (no pantalla completa) para que los subtítulos y el texto se lean enteros.
+        // Controles nativos: pausa, volver al principio, volumen. Se sale con la X o con el botón de debajo.
+        <div className="flex flex-1 flex-col items-center justify-center gap-5 bg-black/85 p-4 sm:p-8">
+          <div className="relative w-full max-w-4xl">
+            <video
+              ref={videoRef}
+              src={`/brand/video/welcome-${videoLang}.mp4`}
+              autoPlay
+              playsInline
+              controls
+              className="max-h-[72vh] w-full rounded-2xl bg-black object-contain shadow-2xl"
+            />
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                finish();
-              }}
-              className="btn btn-primary text-base shadow-xl"
+              onClick={finish}
+              aria-label={t("welcome.skip")}
+              className="absolute -top-3 -end-3 flex h-10 w-10 items-center justify-center rounded-full bg-white text-xl text-ink shadow-lg transition hover:scale-105"
             >
-              {t("welcome.skip")} →
+              ×
             </button>
           </div>
+          <button onClick={finish} className="btn btn-primary text-base shadow-xl">
+            {t("welcome.skip")} →
+          </button>
         </div>
       )}
     </div>
