@@ -1,7 +1,6 @@
-import { NextResponse, after } from "next/server";
-import { updateUser } from "@/lib/db";
+import { NextResponse } from "next/server";
+import { updateUser, registrarEvaluacion } from "@/lib/db";
 import { currentUser, publicUser } from "@/lib/auth";
-import { anadirTest, personaDeUsuario, sincronizar } from "@/lib/zoho";
 
 export const runtime = "nodejs";
 
@@ -17,7 +16,16 @@ export async function POST(req: Request) {
     const entry = { ...b.result, at: new Date().toISOString() };
     patch.result = entry; // último (compatibilidad)
     patch.results = [...(u.results ?? []), entry].slice(-30); // historial (máx 30)
-    if (entry.level) after(() => sincronizar("test", u.email, () => anadirTest(personaDeUsuario(u), entry.level)));
+    // Histórico que importa Zoho: solo nivel y puntuaciones, nunca las fotos del proctoring.
+    if (entry.level) {
+      await registrarEvaluacion({
+        email: u.email,
+        nivel: entry.level,
+        tipo: entry.type === "cert" ? "certificacion" : "clasico",
+        verificado: true,
+        detalle: { gramatica: entry.grammarPercent ?? null, pronunciacion: entry.pronunciation ?? null, identidad_verificada: !!entry.proctor?.verified },
+      });
+    }
   }
   if (typeof b.name === "string") patch.name = b.name;
   if (typeof b.phone === "string") patch.phone = b.phone;

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCourse, cityOfSede, weeklyCoursePrice, packagePrice, MATRICULA, SEDES } from "@/lib/courses";
 import { currentUser } from "@/lib/auth";
-import { consultar } from "@/lib/zoho";
+import { esComercial } from "@/lib/db";
 
 export const runtime = "nodejs";
 
@@ -28,17 +28,10 @@ export async function POST(req: Request) {
   const key = process.env.STRIPE_SECRET_KEY;
   const b: Body = await req.json().catch(() => ({}));
 
-  // B2B (grupo en Zoho): sin pasarela de pago. Es la barrera real; la de
-  // /recomendacion solo es de interfaz. Si Zoho falla se deja pasar y se registra.
+  // B2B (Zoho lo marca por /api/v1/alumnos/{email}/canal): sin pasarela de pago.
+  // Es la barrera real; la de /recomendacion solo es de interfaz.
   const email = ((await currentUser(req))?.email || b.email || "").trim().toLowerCase();
-  if (email) {
-    try {
-      const ref = await consultar(email);
-      if (ref && !ref.comercial) return NextResponse.json({ error: "b2b_no_checkout" }, { status: 403 });
-    } catch (e) {
-      console.error("[checkout-curso] zoho", JSON.stringify({ email, error: String(e) }));
-    }
-  }
+  if (email && !(await esComercial(email))) return NextResponse.json({ error: "b2b_no_checkout" }, { status: 403 });
 
   const course = b.courseId ? getCourse(b.courseId) : undefined;
   const sede = SEDES.find((s) => s.id === b.sedeId);

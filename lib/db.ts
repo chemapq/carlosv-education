@@ -1,22 +1,11 @@
 // ============================================================
 // Capa de datos — Carlos V Education
-// Dos backends con la MISMA interfaz:
-//  · Supabase/Postgres (REST/PostgREST con service role) si hay
-//    SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY → persistencia DURABLE.
-//  · Almacén JSON en fichero (local `.data/` · serverless `/tmp` efímero)
-//    como fallback de desarrollo.
-// Los llamadores (route handlers) no cambian: importan estas funciones.
+// Postgres (lib/pg.ts): DATABASE_URL en producción, PGlite en desarrollo y tests.
+// Los llamadores (route handlers) importan estas funciones.
 // ============================================================
 
-import { promises as fs } from "fs";
-import os from "os";
-import path from "path";
 import { randomUUID } from "crypto";
-import { SUPABASE_URL as SB_URL, SUPABASE_SERVICE_ROLE_KEY as SB_KEY } from "./supaenv";
-
-const serverless = !!(process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
-const DIR = serverless ? path.join(os.tmpdir(), "cve") : path.join(process.cwd(), ".data");
-const FILE = path.join(DIR, "cve-db.json");
+import { query } from "./pg";
 
 export type Role = "student" | "admin" | "superadmin";
 
@@ -85,8 +74,6 @@ export type Config = {
   params: Record<string, string | number | boolean>;
 };
 
-type DB = { users: User[]; config: Config };
-
 export const DEFAULT_CONFIG: Config = {
   currency: "EUR",
   certificatePrice: 9.9,
@@ -101,209 +88,132 @@ export const DEFAULT_CONFIG: Config = {
   params: { ivaPct: 21, validezDias: 30, matricula: 50 },
 };
 
-// ============================================================
-// Selección de backend
-// ============================================================
-export const durableStore = !!(SB_URL && SB_KEY);
 
 // ============================================================
-// Backend Supabase (PostgREST). El service role bypassa RLS;
-// las tablas tienen RLS activo sin políticas → nada accesible con anon key.
+// Usuarios
 // ============================================================
 type PgRow = Record<string, unknown>;
 
-async function sbFetch(pathQuery: string, init: (RequestInit & { prefer?: string }) = {}): Promise<Response> {
-  const { prefer, headers, ...rest } = init;
-  const h: Record<string, string> = {
-    apikey: SB_KEY as string,
-    Authorization: `Bearer ${SB_KEY}`,
-    "content-type": "application/json",
-    ...(headers as Record<string, string> | undefined),
-  };
-  if (prefer) h["Prefer"] = prefer;
-  return fetch(`${SB_URL}/rest/v1/${pathQuery}`, { ...rest, headers: h });
-}
-
-async function sbOk(r: Response, ctx: string): Promise<PgRow[]> {
-  if (!r.ok) throw new Error(`supabase ${ctx} ${r.status}: ${(await r.text().catch(() => "")).slice(0, 300)}`);
-  const txt = await r.text();
-  return txt ? (JSON.parse(txt) as PgRow[]) : [];
-}
-
-// Mapa columnas Postgres (snake_case) ↔ tipo User (camelCase). Solo created_at difiere.
+// Columnas Postgres (snake_case) ↔ tipo User (camelCase). Solo created_at difiere.
 function rowToUser(r: PgRow): User {
-  const { created_at, ...rest } = r as PgRow & { created_at?: string };
-  return { ...(rest as unknown as Omit<User, "createdAt">), createdAt: created_at ?? "" };
-}
-function userToRow(u: Partial<User>): PgRow {
-  const { createdAt, ...rest } = u;
-  const row: PgRow = { ...rest };
-  if (createdAt !== undefined) row.created_at = createdAt;
-  return row;
+  const { created_at, ...rest } = r;
+  const c = created_at as Date | string | undefined;
+  return { ...(rest as Omit<User, "createdAt">), createdAt: c instanceof Date ? c.toISOString() : (c ?? "") };
 }
 
-const enc = encodeURIComponent;
+const COLS = ["email", "name", "phone", "lang", "role", "salt", "hash", "consent", "profile", "result", "results"] as const;
+const JSONB = new Set(["profile", "result", "results"]);
+const val = (k: string, v: unknown) => (JSONB.has(k) ? (v === undefined ? null : JSON.stringify(v)) : v);
+const cast = (k: string, i: number) => (JSONB.has(k) ? `$${i}::jsonb` : `$${i}`);
 
-// ============================================================
-// Backend fichero JSON (fallback de desarrollo)
-// ============================================================
-async function fileRead(): Promise<DB> {
-  try {
-    const raw = await fs.readFile(FILE, "utf8");
-    const db = JSON.parse(raw) as DB;
-    if (!db.config) db.config = DEFAULT_CONFIG;
-    if (!db.users) db.users = [];
-    return db;
-  } catch {
-    return { users: [], config: DEFAULT_CONFIG };
-  }
-}
-
-async function fileWrite(db: DB): Promise<void> {
-  await fs.mkdir(DIR, { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(db, null, 2), "utf8");
-}
-
-// ============================================================
-// API pública (dispatch Supabase | fichero)
-// ============================================================
-
-// ---------- Usuarios ----------
 export async function getUserByEmail(email: string): Promise<User | null> {
-  const e = email.trim().toLowerCase();
-  if (durableStore) {
-    const rows = await sbOk(await sbFetch(`users?email=eq.${enc(e)}&limit=1`), "getUserByEmail");
-    return rows[0] ? rowToUser(rows[0]) : null;
-  }
-  const db = await fileRead();
-  return db.users.find((u) => u.email === e) ?? null;
+  const rows = await query(`select * from users where email = $1 limit 1`, [email.trim().toLowerCase()]);
+  return rows[0] ? rowToUser(rows[0]) : null;
 }
 
 export async function getUserById(id: string): Promise<User | null> {
-  if (durableStore) {
-    const rows = await sbOk(await sbFetch(`users?id=eq.${enc(id)}&limit=1`), "getUserById");
-    return rows[0] ? rowToUser(rows[0]) : null;
-  }
-  const db = await fileRead();
-  return db.users.find((u) => u.id === id) ?? null;
+  const rows = await query(`select * from users where id = $1 limit 1`, [id]);
+  return rows[0] ? rowToUser(rows[0]) : null;
 }
 
 export async function listUsers(): Promise<User[]> {
-  if (durableStore) {
-    const rows = await sbOk(await sbFetch(`users?order=created_at.desc`), "listUsers");
-    return rows.map(rowToUser);
-  }
-  const db = await fileRead();
-  return db.users.slice().sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  return (await query(`select * from users order by created_at desc`)).map(rowToUser);
 }
 
 export async function createUser(u: Omit<User, "id" | "createdAt">): Promise<User> {
-  const email = u.email.trim().toLowerCase();
-  if (durableStore) {
-    const row = userToRow({ ...u, email, id: randomUUID(), createdAt: new Date().toISOString() });
-    const r = await sbFetch(`users`, { method: "POST", body: JSON.stringify(row), prefer: "return=representation" });
-    if (r.status === 409) throw new Error("email_exists");
-    const rows = await sbOk(r, "createUser");
+  const data: Record<string, unknown> = { ...u, email: u.email.trim().toLowerCase() };
+  const cols = COLS.filter((k) => data[k] !== undefined);
+  try {
+    const rows = await query(
+      `insert into users (id, ${cols.join(", ")}) values ($1, ${cols.map((k, i) => cast(k, i + 2)).join(", ")}) returning *`,
+      [randomUUID(), ...cols.map((k) => val(k, data[k]))]
+    );
     return rowToUser(rows[0]);
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") throw new Error("email_exists"); // unique violation
+    throw e;
   }
-  const db = await fileRead();
-  if (db.users.some((x) => x.email === email)) throw new Error("email_exists");
-  const user: User = { ...u, email, id: randomUUID(), createdAt: new Date().toISOString() };
-  db.users.push(user);
-  await fileWrite(db);
-  return user;
 }
 
 export async function updateUser(id: string, patch: Partial<User>): Promise<User | null> {
-  if (durableStore) {
-    // No permitir cambiar id/email (paridad con el store de fichero)
-    const { id: _id, email: _email, ...safe } = patch;
-    void _id;
-    void _email;
-    const row = userToRow(safe);
-    if (Object.keys(row).length === 0) return getUserById(id); // nada que actualizar
-    const r = await sbFetch(`users?id=eq.${enc(id)}`, { method: "PATCH", body: JSON.stringify(row), prefer: "return=representation" });
-    const rows = await sbOk(r, "updateUser");
-    return rows[0] ? rowToUser(rows[0]) : null;
-  }
-  const db = await fileRead();
-  const i = db.users.findIndex((u) => u.id === id);
-  if (i === -1) return null;
-  db.users[i] = { ...db.users[i], ...patch, id: db.users[i].id, email: db.users[i].email };
-  await fileWrite(db);
-  return db.users[i];
+  // id y email no se cambian
+  const cols = COLS.filter((k) => k !== "email" && patch[k] !== undefined);
+  if (!cols.length) return getUserById(id);
+  const rows = await query(
+    `update users set ${cols.map((k, i) => `${k} = ${cast(k, i + 2)}`).join(", ")} where id = $1 returning *`,
+    [id, ...cols.map((k) => val(k, patch[k]))]
+  );
+  return rows[0] ? rowToUser(rows[0]) : null;
 }
 
 export async function deleteUser(id: string): Promise<boolean> {
-  if (durableStore) {
-    const r = await sbFetch(`users?id=eq.${enc(id)}`, { method: "DELETE", prefer: "return=representation" });
-    const rows = await sbOk(r, "deleteUser");
-    return rows.length > 0;
-  }
-  const db = await fileRead();
-  const before = db.users.length;
-  db.users = db.users.filter((u) => u.id !== id);
-  if (db.users.length === before) return false;
-  await fileWrite(db);
-  return true;
+  return (await query(`delete from users where id = $1 returning id`, [id])).length > 0;
 }
 
-// ---------- Config ----------
+// ============================================================
+// Configuración (fila única)
+// ============================================================
 export async function getConfig(): Promise<Config> {
-  if (durableStore) {
-    const rows = await sbOk(await sbFetch(`config?id=eq.singleton&limit=1`), "getConfig");
-    const data = rows[0]?.data as Config | undefined;
-    if (data) return { ...DEFAULT_CONFIG, ...data };
-    await setConfig(DEFAULT_CONFIG); // sembrar la primera vez
-    return DEFAULT_CONFIG;
-  }
-  const db = await fileRead();
-  return db.config;
+  const rows = await query<{ data: Config }>(`select data from config where id = 'singleton'`);
+  if (rows[0]) return { ...DEFAULT_CONFIG, ...rows[0].data };
+  await setConfig(DEFAULT_CONFIG); // sembrar la primera vez
+  return DEFAULT_CONFIG;
 }
 
 export async function setConfig(config: Config): Promise<Config> {
-  if (durableStore) {
-    // upsert por PK (id = singleton)
-    const r = await sbFetch(`config`, {
-      method: "POST",
-      body: JSON.stringify({ id: "singleton", data: config }),
-      prefer: "resolution=merge-duplicates,return=minimal",
-    });
-    await sbOk(r, "setConfig");
-    return config;
-  }
-  const db = await fileRead();
-  db.config = config;
-  await fileWrite(db);
+  await query(`insert into config (id, data) values ('singleton', $1::jsonb) on conflict (id) do update set data = excluded.data`, [
+    JSON.stringify(config),
+  ]);
   return config;
 }
 
 // Sembrar cuenta superadmin la primera vez (idempotente)
 export async function ensureSuperadmin(makeCreds: () => { salt: string; hash: string }): Promise<{ created: boolean; email: string }> {
   const email = (process.env.SUPERADMIN_EMAIL || "super@carlosv.education").trim().toLowerCase();
-  if (durableStore) {
-    const rows = await sbOk(await sbFetch(`users?role=eq.superadmin&limit=1`), "ensureSuperadmin");
-    if (rows.length) return { created: false, email };
-    const { salt, hash } = makeCreds();
-    const row = userToRow({ id: randomUUID(), email, name: "Superadmin", role: "superadmin", salt, hash, consent: true, createdAt: new Date().toISOString() });
-    const r = await sbFetch(`users`, { method: "POST", body: JSON.stringify(row), prefer: "return=minimal" });
-    if (r.status === 409) return { created: false, email }; // carrera: otro proceso lo creó
-    await sbOk(r, "ensureSuperadmin.insert");
-    return { created: true, email };
-  }
-  const db = await fileRead();
-  if (db.users.some((u) => u.role === "superadmin")) return { created: false, email };
+  if ((await query(`select 1 from users where role = 'superadmin' limit 1`)).length) return { created: false, email };
   const { salt, hash } = makeCreds();
-  db.users.push({
-    id: randomUUID(),
+  const rows = await query(
+    `insert into users (id, email, name, role, salt, hash, consent) values ($1, $2, 'Superadmin', 'superadmin', $3, $4, true)
+     on conflict (email) do nothing returning id`,
+    [randomUUID(), email, salt, hash]
+  );
+  return { created: rows.length > 0, email };
+}
+
+// ============================================================
+// Evaluaciones (histórico que importa Zoho) y canal comercial (lo marca Zoho)
+// ============================================================
+export type Evaluacion = {
+  email: string;
+  nivel: string;
+  tipo: "clasico" | "adaptativo" | "certificacion";
+  verificado: boolean;
+  idioma?: string;
+  detalle?: Record<string, unknown>;
+};
+
+// Nivel MCER limpio ("b1+" → "B1"); null si no lo es.
+export function nivelMcer(level?: string): string | null {
+  const m = /^[ABC][12]/i.exec((level || "").trim());
+  return m ? m[0].toUpperCase() : null;
+}
+
+export async function registrarEvaluacion(e: Evaluacion): Promise<void> {
+  const nivel = nivelMcer(e.nivel);
+  const email = e.email?.trim().toLowerCase();
+  if (!nivel || !email) return;
+  await query(`insert into evaluaciones (email, idioma, nivel, tipo, verificado, detalle) values ($1, $2, $3, $4, $5, $6::jsonb)`, [
     email,
-    name: "Superadmin",
-    role: "superadmin",
-    salt,
-    hash,
-    consent: true,
-    createdAt: new Date().toISOString(),
-  });
-  await fileWrite(db);
-  return { created: true, email };
+    e.idioma || "Español",
+    nivel,
+    e.tipo,
+    e.verificado,
+    e.detalle ? JSON.stringify(e.detalle) : null,
+  ]);
+}
+
+/** ¿Se le puede vender? false solo si Zoho lo ha marcado como B2B (grupo). */
+export async function esComercial(email: string): Promise<boolean> {
+  const rows = await query<{ canal: string }>(`select canal from crm_canal where email = $1`, [email.trim().toLowerCase()]);
+  return rows[0]?.canal !== "B2B";
 }

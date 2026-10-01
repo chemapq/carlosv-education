@@ -1,0 +1,79 @@
+// Esquema de la base (Postgres ≥ 13). Idempotente: lib/pg.ts lo aplica al conectar.
+// Acceso solo desde el servidor de la app; Zoho lee por la API (/api/v1), nunca por la base.
+export const SCHEMA = `
+create table if not exists users (
+  id         uuid primary key,
+  email      text unique not null,
+  name       text,
+  phone      text,
+  lang       text,
+  role       text not null default 'student',   -- student | admin | superadmin
+  salt       text not null,
+  hash       text not null,
+  consent    boolean not null default false,
+  profile    jsonb,        -- objetivo, apellidos, país, fecha de nacimiento, verificación de identidad
+  result     jsonb,        -- último resultado (compatibilidad con el front)
+  results    jsonb,        -- historial completo del front (incluye evidencia de proctoring)
+  created_at timestamptz not null default now()
+);
+create index if not exists users_role_idx on users (role);
+
+create table if not exists config (
+  id   text primary key,   -- siempre 'singleton'
+  data jsonb not null
+);
+
+-- Captación desde el test sin cuenta (inicio y resultado)
+create table if not exists leads (
+  id               uuid primary key default gen_random_uuid(),
+  name             text,
+  last_name        text,
+  email            text,
+  phone            text,
+  country          text,
+  birth_date       text,
+  level            text,
+  "grammarPercent" numeric,
+  pronunciation    numeric,
+  goals            jsonb,
+  lang             text,
+  stage            text,   -- start | result
+  ts               timestamptz not null default now()
+);
+create index if not exists leads_email_idx on leads (lower(email));
+create index if not exists leads_ts_idx on leads (ts desc);
+
+-- Intentos del test adaptativo con su traza (para calibrar la dificultad de los ítems)
+create table if not exists adaptive_runs (
+  id           uuid primary key default gen_random_uuid(),
+  email        text,
+  objective    text,
+  global_level text,
+  avg_theta    numeric,
+  skills       jsonb,
+  responses    jsonb,
+  created_at   timestamptz not null default now()
+);
+
+-- Histórico de niveles: una fila por test terminado. Es lo que Zoho importa.
+create table if not exists evaluaciones (
+  id          uuid primary key default gen_random_uuid(),
+  email       text not null,
+  idioma      text not null default 'Español',
+  nivel       text not null,              -- A1…C2
+  tipo        text not null,              -- clasico | adaptativo | certificacion
+  verificado  boolean not null default false, -- true si el test se hizo con sesión iniciada
+  detalle     jsonb,                      -- puntuaciones (gramática, pronunciación…)
+  created_at  timestamptz not null default now()
+);
+create index if not exists evaluaciones_email_idx on evaluaciones (lower(email));
+create index if not exists evaluaciones_ts_idx on evaluaciones (created_at);
+
+-- Canal comercial que marca Zoho por la API (B2B = viene con un grupo: sin pago ni info comercial)
+create table if not exists crm_canal (
+  email                text primary key,  -- en minúsculas
+  canal                text not null check (canal in ('B2B', 'B2C')),
+  id_presupuesto_grupo text,
+  updated_at           timestamptz not null default now()
+);
+`;
