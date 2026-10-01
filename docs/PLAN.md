@@ -48,11 +48,11 @@ Zoho orquesta: ninguna de nuestras apps escribe en Zoho. Si más adelante quiere
 
 | # | Tarea | Estado | Horas est. |
 | --- | --- | --- | --- |
-| E1 | Datos en Postgres (en vez de Supabase REST y ficheros) con tabla de **evaluaciones** (email, idioma, nivel, fecha, tipo) | Hecho (1/10), en PR | 10 |
-| E2 | **API v1 para Zoho**: alumnos, resultados e intentos (evaluaciones), marca B2B; con clave y documentación OpenAPI | Hecho (1/10), en PR | 12 |
-| E3 | Retirar la escritura directa en Zoho; el bloqueo B2B pasa a leer nuestra BD (Zoho nos marca los B2B por API) | Hecho (1/10), en PR | 4 |
-| E4 | Contenedor Docker y despliegue por el flujo QA → producción, en subdominio propio (Next no funciona bajo `/p/<slug>/`: necesita host propio en Caddy) | Siguiente | 8 |
-| E5 | Usabilidad fase 1: menú solo Evaluación + Orientación, arreglar que "Evaluación" muestre Orientación, quitar "oficial", propuestas de mejora del 15/9 | Pendiente | 16 |
+| E1 | Datos en Postgres (en vez de Supabase REST y ficheros) con tabla de **evaluaciones** (email, idioma, nivel, fecha, tipo) | Hecho (1/10) | 10 |
+| E2 | **API v1 para Zoho**: alumnos, resultados e intentos (evaluaciones), marca B2B; con clave y documentación OpenAPI | Hecho (1/10) | 12 |
+| E3 | Retirar la escritura directa en Zoho; el bloqueo B2B pasa a leer nuestra BD (Zoho nos marca los B2B por API) | Hecho (1/10) | 4 |
+| E4 | Contenedor Docker y despliegue por el flujo QA → producción, en subdominio propio (Next no funciona bajo `/p/<slug>/`: necesita host propio en Caddy) | Hecho (1/10): QA en http://carlosv-education.qa.52-47-208-239.sslip.io | 8 |
+| E5 | Usabilidad fase 1: menú solo Evaluación + Orientación, arreglar que "Evaluación" muestre Orientación, quitar "oficial", propuestas de mejora del 15/9 | Hecho (1/10), en PR awakelab#5 | 16 |
 | E6 | Migrar los datos actuales (Supabase de Rodrigo) a nuestro Postgres | Pendiente (necesita acceso) | 4 |
 | E7 | Pruebas con CV y ajustes | Pendiente | 10 |
 | E8 | Producción: HTTPS, subdominio, monitorización | Pendiente | 4 |
