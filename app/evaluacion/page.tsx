@@ -68,12 +68,28 @@ export default function EvaluacionPage() {
 
   const [phase, setPhase] = useState<"mode" | "verify" | "intro" | "run" | "result">("mode");
   const [idx, setIdx] = useState(0);
+
   const [mode, setMode] = useState<"write" | "voice">("write");
 
   const [mcAnswers, setMcAnswers] = useState<Record<number, number>>({});
   const [exprAnswers, setExprAnswers] = useState<Record<number, string>>({});
   const [pronScores, setPronScores] = useState<number[]>([]);
   const [written, setWritten] = useState<{ id: string; text: string }>({ id: "", text: "" });
+
+  // Fase 2 del test adaptativo (/evaluacion?fase=produccion): solo pronunciación, expresiones y
+  // redacción, con el nivel ya medido por el adaptativo (no se recalcula ni se sobrescribe).
+  const [nivelFijo, setNivelFijo] = useState<string | null>(null);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("fase") !== "produccion") return;
+    queueMicrotask(() => {
+      const nivel = localStorage.getItem("cve_level") || user?.result?.level || "B1";
+      setNivelFijo(nivel);
+      // Redacción preseleccionada según el nivel medido (el alumno puede cambiarla).
+      setWritten({ id: ({ A1: "3.1", A2: "3.1", B1: "3.2", B2: "3.3" } as Record<string, string>)[nivel] ?? "3.4", text: "" });
+      setTestType("adaptive");
+      setPhase("intro");
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // lastName/country/birthDate: los pide Zoho para crear el Lead (solo sin sesión; con sesión salen del perfil).
   const [person, setPerson] = useState<Person>({ name: "", lastName: "", email: "", phone: "", country: "", birthDate: "" });
 
@@ -144,6 +160,7 @@ export default function EvaluacionPage() {
   useEffect(() => () => proctorStop(), [proctorStop]);
 
   const steps: Step[] = useMemo(() => {
+    if (nivelFijo) return [{ kind: "pron" } as Step, ...EXPRESSIONS.map((e) => ({ kind: "expr", e }) as Step), { kind: "written" } as Step];
     const s: Step[] = [
       ...mcQuestions.map((q) => ({ kind: "mc", q }) as Step),
       ...imgQuestions.map((q) => ({ kind: "img", q }) as Step),
@@ -154,7 +171,7 @@ export default function EvaluacionPage() {
     if (plan.expressions) s.push(...EXPRESSIONS.map((e) => ({ kind: "expr", e }) as Step));
     if (plan.written) s.push({ kind: "written" } as Step);
     return s;
-  }, [mcQuestions, imgQuestions, listenQuestions, videoQuestions, plan.expressions, plan.written]);
+  }, [mcQuestions, imgQuestions, listenQuestions, videoQuestions, plan.expressions, plan.written, nivelFijo]);
 
   const step = steps[idx];
   const pct = Math.round((idx / steps.length) * 100);
@@ -535,6 +552,7 @@ export default function EvaluacionPage() {
         person={person}
         loggedIn={!!user}
         testType={testType}
+        nivelFijo={nivelFijo}
         proctorInfo={
           isCert
             ? {
@@ -982,6 +1000,7 @@ function Resultado({
   loggedIn,
   testType,
   proctorInfo,
+  nivelFijo,
 }: {
   mcAnswers: Record<number, number>;
   scoredQuestions: (MCQuestion | ImageQuestion | ListenQuestion | VideoQuestion)[];
@@ -991,6 +1010,7 @@ function Resultado({
   person: Person;
   loggedIn: boolean;
   testType: "adaptive" | "cert" | null;
+  nivelFijo: string | null;
   proctorInfo: {
     name: string;
     photo: string | null;
@@ -1003,7 +1023,9 @@ function Resultado({
   } | null;
 }) {
   const { t, lang, dir } = useI18n();
-  const r = useMemo(() => scoreMC(mcAnswers, scoredQuestions), [mcAnswers, scoredQuestions]);
+  const r0 = useMemo(() => scoreMC(mcAnswers, scoredQuestions), [mcAnswers, scoredQuestions]);
+  // En la fase 2 el nivel es el del adaptativo: sin preguntas de opción múltiple el cálculo daría A1.
+  const r = nivelFijo ? { ...r0, estimated: nivelFijo as typeof r0.estimated } : r0;
   const pron = pronScores.length ? Math.round(pronScores.reduce((a, b) => a + b, 0) / pronScores.length) : null;
 
   const exprPayload = useMemo(
@@ -1017,16 +1039,16 @@ function Resultado({
   const [loadingOpen, setLoadingOpen] = useState(hasOpen);
 
   useEffect(() => {
-    if (typeof window !== "undefined") localStorage.setItem("cve_level", r.estimated);
-    if (hasLead) {
+    if (!nivelFijo && typeof window !== "undefined") localStorage.setItem("cve_level", r.estimated);
+    if (hasLead && !nivelFijo) {
       fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...person, level: r.estimated, grammarPercent: r.percent, pronunciation: pron, lang, stage: "result" }),
       }).catch(() => {});
     }
-    // Si hay sesión, persiste el resultado en el perfil del usuario
-    if (loggedIn) {
+    // Si hay sesión, persiste el resultado en el perfil del usuario (no en la fase 2: el nivel ya está guardado)
+    if (loggedIn && !nivelFijo) {
       fetch("/api/profile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1131,11 +1153,11 @@ function Resultado({
           </div>
 
           <div className="grid gap-4 p-6 sm:grid-cols-2">
-            <div className="rounded-2xl border border-[var(--color-line)] p-4">
+            {!nivelFijo && <div className="rounded-2xl border border-[var(--color-line)] p-4">
               <div className="text-sm text-ink-soft">{t("res.grammar")}</div>
               <div className="mt-1 font-display text-3xl">{r.correct}/{r.total}</div>
               <div className="text-xs text-ink-soft">{r.percent}% {t("res.correct")}</div>
-            </div>
+            </div>}
             <div className="rounded-2xl border border-[var(--color-line)] p-4">
               <div className="text-sm text-ink-soft">{t("res.pronunciation")}</div>
               <div className="mt-1 font-display text-3xl">{pron !== null ? `${pron}%` : "—"}</div>
@@ -1144,7 +1166,7 @@ function Resultado({
           </div>
 
           <div className="space-y-2 px-6 pb-6">
-            {r.byLevel.map((b) => (
+            {!nivelFijo && r.byLevel.map((b) => (
               <div key={b.level} className="flex items-center gap-3">
                 <span className="w-8 text-sm font-medium">{b.level}</span>
                 <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[var(--color-bone-2)]">

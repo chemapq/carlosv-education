@@ -131,7 +131,7 @@ function RouteCard({ route, t }: { route: Route; t: (k: string) => string }) {
       </ol>
       {route.note && <p className="mt-3 text-xs text-ink-soft">{route.note}</p>}
       <div className="mt-4 flex flex-wrap gap-3">
-        <Link href="/evaluacion" className="btn btn-primary">
+        <Link href="/test-adaptativo" className="btn btn-primary">
           {t("nav.start")}
         </Link>
         <a href="https://www.carlosveducation.es/" target="_blank" rel="noopener" className="btn btn-ghost">

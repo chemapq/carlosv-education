@@ -36,7 +36,7 @@ export default function EmpezarPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ profile: p }),
-      }).finally(() => router.push("/evaluacion"));
+      }).finally(() => router.push("/test-adaptativo"));
     } else {
       setStep("register");
     }
@@ -50,7 +50,7 @@ export default function EmpezarPage() {
     setLoading(true);
     const res = await register({ ...form, lang, consent, profile: { ...profile, fromAgency, groupReason: fromAgency ? groupReason || undefined : undefined } });
     setLoading(false);
-    if (res.ok) return router.push("/evaluacion");
+    if (res.ok) return router.push("/test-adaptativo");
     setErr(res.error === "email_exists" ? t("auth.haveAccount") : t("auth.errGeneric"));
   };
 
@@ -61,13 +61,6 @@ export default function EmpezarPage() {
         {step === "prospect" ? (
           <>
             <Prospeccion onDone={onProspectDone} />
-            <p className="mt-6 text-center text-sm text-ink-soft">
-              ✨ Novedad:{" "}
-              <Link href="/test-adaptativo" className="text-brand underline underline-offset-2">
-                prueba el test adaptativo que se ajusta a tu nivel y objetivo
-              </Link>{" "}
-              <span className="opacity-70">(beta)</span>
-            </p>
           </>
         ) : (
           <form onSubmit={submit} className="card p-6 sm:p-9">

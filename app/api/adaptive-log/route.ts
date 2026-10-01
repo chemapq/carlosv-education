@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/pg";
 import { currentUser } from "@/lib/auth";
-import { registrarEvaluacion } from "@/lib/db";
+import { registrarEvaluacion, updateUser } from "@/lib/db";
 
 export const runtime = "nodejs";
 
@@ -43,6 +43,9 @@ export async function POST(req: Request) {
       ]
     );
     if (u && nivel) {
+      // El adaptativo es la entrada principal: su nivel es el del perfil (Mi panel, recomendación).
+      const entry = { level: nivel, type: "adaptive" as const, at: new Date().toISOString() };
+      await updateUser(u.id, { result: entry, results: [...(u.results ?? []), entry].slice(-30) });
       await registrarEvaluacion({ email: u.email, nivel, tipo: "adaptativo", verificado: true, detalle: { objetivo: b.objective ?? null, habilidades: skills } });
     }
   } catch (e) {

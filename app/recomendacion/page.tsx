@@ -125,7 +125,7 @@ export default function RecomendacionPage() {
           <span className="text-4xl">🎯</span>
           <h1 className="display-lg mt-4">{t("reco.noLevelTitle")}</h1>
           <p className="mt-3 text-ink-soft">{t("reco.noLevelBody")}</p>
-          <Link href="/evaluacion" className="btn btn-primary mt-6">{t("reco.assess")} →</Link>
+          <Link href="/test-adaptativo" className="btn btn-primary mt-6">{t("reco.assess")} →</Link>
         </div>
         <SiteFooter />
       </div>

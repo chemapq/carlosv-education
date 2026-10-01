@@ -18,6 +18,7 @@ type Lead = {
   goals?: string[];
   lang?: string;
   stage?: "start" | "result";
+  tipo?: "clasico" | "adaptativo";
 };
 
 const txt = (v: unknown, n = 200) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : null);
@@ -60,7 +61,7 @@ export async function POST(req: Request) {
       await registrarEvaluacion({
         email,
         nivel: lead.level,
-        tipo: "clasico",
+        tipo: lead.tipo === "adaptativo" ? "adaptativo" : "clasico",
         verificado: false,
         detalle: { gramatica: num(lead.grammarPercent), pronunciacion: num(lead.pronunciation) },
       });

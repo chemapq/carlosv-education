@@ -16,8 +16,9 @@ export function SiteHeader() {
   const navLinks = (
     <>
       {/* Fase 1 (Juan Antonio): solo Evaluación y Orientación. Acreditación y Rutas formativas, en 1-1,5 años.
-          Evaluación va directa al test: /empezar abre el chat de prospección y se confundía con Orientación. */}
-      <Link href="/evaluacion" onClick={() => setOpen(false)} className="hover:text-ink transition">{t("nav.assess")}</Link>
+          Evaluación va directa al test adaptativo (entrada principal desde el 1/10); el clásico sigue en /evaluacion
+          para la fase 2 (expresión) y la certificación. /empezar abre el chat de prospección y se confundía con Orientación. */}
+      <Link href="/test-adaptativo" onClick={() => setOpen(false)} className="hover:text-ink transition">{t("nav.assess")}</Link>
       <Link href="/orientacion" onClick={() => setOpen(false)} className="hover:text-ink transition">{t("nav.orientation")}</Link>
     </>
   );

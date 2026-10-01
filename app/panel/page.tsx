@@ -186,7 +186,7 @@ export default function PanelPage() {
         )}
         {level && (
           <div className="mt-8">
-            <Link href="/evaluacion" className="btn btn-ghost">{t("panel.retest")}</Link>
+            <Link href="/test-adaptativo" className="btn btn-ghost">{t("panel.retest")}</Link>
           </div>
         )}
       </div>

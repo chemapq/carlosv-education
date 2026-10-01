@@ -6,7 +6,8 @@
 // Localizado a 13 idiomas vía lib/adaptiveI18n (tr).
 // ============================================================
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -59,13 +60,23 @@ const L1S: { id: string; delta: number }[] = [
 
 export default function TestAdaptativoPage() {
   const { user } = useAuth();
-  const { lang, dir } = useI18n();
+  const { lang, dir, t } = useI18n();
+  // Sin sesión: datos del alumno (lead para Zoho) y consentimiento, como en el test clásico.
+  const [person, setPerson] = useState({ name: "", lastName: "", email: "", phone: "", country: "", birthDate: "" });
+  const [consent, setConsent] = useState(false);
+  const anonOk = !!user || (!!person.name.trim() && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(person.email.trim()) && consent);
   const router = useRouter();
 
   const [phase, setPhase] = useState<Phase>("perfil");
   const [objective, setObjective] = useState<string>("");
   const [canDo, setCanDo] = useState<number | null>(null);
   const [l1, setL1] = useState<string>("");
+
+  // El objetivo ya dado en la orientación (/empezar) no se vuelve a pedir: se preselecciona.
+  useEffect(() => {
+    const o = user?.profile?.objective || (typeof window !== "undefined" ? localStorage.getItem("cve_objective") : null);
+    if (o && OBJECTIVES.some((x) => x.id === o)) queueMicrotask(() => setObjective((cur) => cur || o));
+  }, [user]);
 
   const [state, setState] = useState<AdaptiveState | null>(null);
   const [current, setCurrent] = useState<AdaptiveItem | null>(null);
@@ -77,7 +88,10 @@ export default function TestAdaptativoPage() {
   const trace = useRef<{ id: number; skill: Skill; b: number; correct: boolean }[]>([]);
 
   async function start() {
-    if (!objective || canDo == null) return;
+    if (!objective || canDo == null || !anonOk) return;
+    if (!user) {
+      fetch("/api/leads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...person, lang, stage: "start" }) }).catch(() => {});
+    }
     const delta = L1S.find((x) => x.id === l1)?.delta ?? 0;
     const theta0 = CANDO_THETA[canDo] + delta;
     // Ítems ya respondidos en intentos anteriores (con sesión): no se repiten.
@@ -116,7 +130,17 @@ export default function TestAdaptativoPage() {
     loggedRef.current = true;
     try {
       localStorage.setItem("cve_adaptive_result", JSON.stringify({ global: p.global, perSkill: p.perSkill, objective }));
+      localStorage.setItem("cve_level", p.global); // lo usan /recomendacion y la fase 2 (/evaluacion?fase=produccion)
+      localStorage.setItem("cve_objective", objective);
     } catch {}
+    // Sin sesión, el resultado entra como lead (con sesión lo registra /api/adaptive-log en el perfil).
+    if (!user && person.email.trim()) {
+      fetch("/api/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...person, lang, stage: "result", level: p.global, tipo: "adaptativo" }),
+      }).catch(() => {});
+    }
     // Log best-effort para calibración incremental (Fase B). No bloquea la UX.
     fetch("/api/adaptive-log", {
       method: "POST",
@@ -224,7 +248,40 @@ export default function TestAdaptativoPage() {
               </div>
             </div>
 
-            <button onClick={start} disabled={!objective || canDo == null} className="btn btn-primary mt-7 w-full text-base disabled:opacity-40">
+            {!user && (
+              <div className="card mt-5 p-6">
+                <h2 className="text-lg font-medium">{t("test.identify")}</h2>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {([
+                    ["name", t("test.field.name"), "text", true],
+                    ["lastName", t("test.field.lastName"), "text", false],
+                    ["email", t("test.field.email"), "email", true],
+                    ["phone", t("test.field.phone"), "tel", false],
+                    ["country", t("test.field.country"), "text", false],
+                    ["birthDate", t("test.field.birthDate"), "date", false],
+                  ] as const).map(([k, label, type, req]) => (
+                    <label key={k} className="text-sm">
+                      <span className="mb-1 block text-ink-soft">{req ? `${label} (${t("form.required")})` : label}</span>
+                      <input
+                        type={type}
+                        value={person[k]}
+                        onChange={(e) => setPerson((p) => ({ ...p, [k]: e.target.value }))}
+                        className="w-full rounded-xl border border-[var(--color-line)] bg-white px-3 py-2 outline-none focus:border-brand"
+                      />
+                    </label>
+                  ))}
+                </div>
+                <label className="mt-4 flex items-start gap-2.5 text-sm text-ink-soft">
+                  <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 accent-[var(--color-brand)]" />
+                  <span>
+                    {t("auth.consent")}{" "}
+                    <Link href="/privacidad" target="_blank" className="text-brand underline underline-offset-2">{t("auth.privacy")}</Link>
+                  </span>
+                </label>
+              </div>
+            )}
+
+            <button onClick={start} disabled={!objective || canDo == null || !anonOk} className="btn btn-primary mt-7 w-full text-base disabled:opacity-40">
               {tr(lang, "start")} →
             </button>
           </div>
@@ -303,7 +360,11 @@ export default function TestAdaptativoPage() {
             <Feedback profile={profile} lang={lang} />
 
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-              <button onClick={goReco} className="btn btn-primary flex-1 text-base">
+              {/* Fase 2: expresión escrita y oral al nivel medido (no recalcula el nivel). */}
+              <button onClick={() => router.push("/evaluacion?fase=produccion")} className="btn btn-primary flex-1 text-base">
+                ✍️ {tr(lang, "ctaProduccion")}
+              </button>
+              <button onClick={goReco} className="btn btn-ghost flex-1 text-base">
                 🎯 {tr(lang, "ctaReco")}
               </button>
               <button
