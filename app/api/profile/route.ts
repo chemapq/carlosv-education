@@ -21,9 +21,12 @@ export async function POST(req: Request) {
       await registrarEvaluacion({
         email: u.email,
         nivel: entry.level,
-        tipo: entry.type === "cert" ? "certificacion" : "clasico",
+        tipo: entry.type === "cert" ? "certificacion" : entry.type === "final" ? "final" : "clasico",
         verificado: true,
-        detalle: { gramatica: entry.grammarPercent ?? null, pronunciacion: entry.pronunciation ?? null, identidad_verificada: !!entry.proctor?.verified },
+        detalle:
+          entry.type === "final"
+            ? (JSON.stringify(entry.final ?? {}).length < 4000 ? { ...entry.final } : {})
+            : { gramatica: entry.grammarPercent ?? null, pronunciacion: entry.pronunciation ?? null, identidad_verificada: !!entry.proctor?.verified },
       });
     }
   }

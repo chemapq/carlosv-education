@@ -3,8 +3,8 @@
 // Se activa solo si hay ANTHROPIC_API_KEY. Cada llamador enriquece
 // su respuesta con Claude y cae a su heurística determinista ante
 // CUALQUIER fallo (sin clave, timeout, error de red, JSON inválido).
-// Modelo por defecto: Opus 4.8. Override con CVE_CLAUDE_MODEL
-// (p. ej. "claude-haiku-4-5" para menor coste/latencia).
+// Modelo por defecto: Opus 4.8 (orientación, prospección). Override con CVE_CLAUDE_MODEL
+// (p. ej. "claude-haiku-4-5" para menor coste/latencia). El corrector usa GRADER_MODEL.
 // ============================================================
 
 import Anthropic from "@anthropic-ai/sdk";
@@ -56,6 +56,40 @@ export async function claudeJSON<T>(opts: {
   const block = msg.content.find((b) => b.type === "text");
   const raw = block && block.type === "text" ? block.text : "";
   return extractJSON(raw) as T;
+}
+
+// Corrector de producción (rúbrica DELE): el modelo recomendado actual, con
+// respaldo en el servidor si una petición se rechaza (refusal).
+export const GRADER_MODEL = process.env.CVE_GRADER_MODEL || "claude-opus-5-5";
+
+/**
+ * Llamada con salida estructurada: la respuesta cumple `schema` (JSON Schema con
+ * `additionalProperties: false` y `required`). No se usa `temperature` (los modelos
+ * actuales la rechazan): la estabilidad viene del esquema y de descriptores explícitos.
+ * Lanza ante fallo, rechazo o respuesta cortada → el llamador cae a su heurística.
+ */
+export async function claudeStructured<T>(opts: {
+  system: string;
+  user: string;
+  schema: Record<string, unknown>;
+  maxTokens?: number;
+}): Promise<T> {
+  const msg = await client().beta.messages.create(
+    {
+      model: GRADER_MODEL,
+      max_tokens: opts.maxTokens ?? 8000,
+      system: opts.system,
+      messages: [{ role: "user", content: opts.user }],
+      output_config: { effort: "medium", format: { type: "json_schema", schema: opts.schema } },
+      betas: ["server-side-fallback-2026-06-01"],
+      fallbacks: [{ model: "claude-opus-4-8" }],
+    },
+    { timeout: 28_000 }
+  );
+  if (msg.stop_reason === "refusal" || msg.stop_reason === "max_tokens") throw new Error(`claude: ${msg.stop_reason}`);
+  const block = msg.content.find((b) => b.type === "text");
+  if (!block || block.type !== "text") throw new Error("claude: sin texto");
+  return JSON.parse(block.text) as T;
 }
 
 /**

@@ -29,7 +29,7 @@ const Evaluacion = {
     email: { type: "string" },
     idioma: { type: "string", example: "Español" },
     nivel: { type: "string", enum: ["A1", "A2", "B1", "B2", "C1", "C2"] },
-    tipo: { type: "string", enum: ["clasico", "adaptativo", "certificacion"] },
+    tipo: { type: "string", enum: ["clasico", "adaptativo", "certificacion", "final"], description: "final = nivel combinado de comprensión (adaptativo) y expresión escrita (rúbrica); es el que conviene usar" },
     verificado: { type: "boolean", description: "true si se hizo con sesión iniciada (email comprobado por la cuenta)" },
     detalle: { type: ["object", "null"], description: "Puntuaciones del test (gramática, pronunciación…)" },
     fecha: { type: "string", format: "date-time" },

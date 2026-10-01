@@ -15,9 +15,11 @@ import {
   ImageQuestion,
   ListenQuestion,
   VideoQuestion,
+  type Cefr,
 } from "@/lib/questions";
 import { scoreMC, levelDescription } from "@/lib/cefr";
 import { adaptiveQuestions, adaptiveImages, adaptiveListen, adaptiveVideo, DEPTH_PLAN, type Depth } from "@/lib/adaptive";
+import { nivelFinal, CRITERIOS, type Rubrica } from "@/lib/nivelFinal";
 import { useAuth } from "@/lib/useAuth";
 import { useProctor } from "@/lib/proctor";
 import { preloadFaceModels, describeDataUrl, distance, similarityPct, MATCH_THRESHOLD } from "@/lib/faceMatch";
@@ -76,6 +78,9 @@ export default function EvaluacionPage() {
   const [pronScores, setPronScores] = useState<number[]>([]);
   const [written, setWritten] = useState<{ id: string; text: string }>({ id: "", text: "" });
 
+  // lastName/country/birthDate: los pide Zoho para crear el Lead (solo sin sesión; con sesión salen del perfil).
+  const [person, setPerson] = useState<Person>({ name: "", lastName: "", email: "", phone: "", country: "", birthDate: "" });
+
   // Fase 2 del test adaptativo (/evaluacion?fase=produccion): solo pronunciación, expresiones y
   // redacción, con el nivel ya medido por el adaptativo (no se recalcula ni se sobrescribe).
   const [nivelFijo, setNivelFijo] = useState<string | null>(null);
@@ -86,12 +91,15 @@ export default function EvaluacionPage() {
       setNivelFijo(nivel);
       // Redacción preseleccionada según el nivel medido (el alumno puede cambiarla).
       setWritten({ id: ({ A1: "3.1", A2: "3.1", B1: "3.2", B2: "3.3" } as Record<string, string>)[nivel] ?? "3.4", text: "" });
+      // Sin sesión, los datos dados en el adaptativo: el nivel final se guarda con ellos.
+      try {
+        const p = JSON.parse(localStorage.getItem("cve_person") || "null");
+        if (p?.email) setPerson((x) => ({ ...x, ...p }));
+      } catch {}
       setTestType("adaptive");
       setPhase("intro");
     });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // lastName/country/birthDate: los pide Zoho para crear el Lead (solo sin sesión; con sesión salen del perfil).
-  const [person, setPerson] = useState<Person>({ name: "", lastName: "", email: "", phone: "", country: "", birthDate: "" });
 
   // Prefill con el usuario logueado → no volver a pedir datos ni registrarse
   useEffect(() => {
@@ -987,7 +995,7 @@ function Pronunciation({ onScores, count = 3 }: { onScores: (s: number[]) => voi
 type OpenEval = {
   source: "heuristic" | "claude";
   expressions: { id: number; ok: boolean; feedback: string | null }[];
-  written: { band: string; wordCount: number; feedback: string | null } | null;
+  written: { band: string; wordCount: number; feedback: string | null; objetivo?: string; rubrica?: Rubrica } | null;
   openLevel: string | null;
 };
 
@@ -1039,6 +1047,37 @@ function Resultado({
   const [open, setOpen] = useState<OpenEval | null>(null);
   const [loadingOpen, setLoadingOpen] = useState(hasOpen);
 
+  // Fase 2: nivel final = comprensión (θ del adaptativo, peso doble) + redacción (rúbrica). lib/nivelFinal.ts
+  const final = useMemo(() => {
+    if (!nivelFijo || loadingOpen) return null;
+    let theta: number | null = null;
+    try {
+      theta = JSON.parse(localStorage.getItem("cve_adaptive_result") || "null")?.avgTheta ?? null;
+    } catch {}
+    return nivelFinal({ thetaComprension: theta, nivelComprension: nivelFijo as Cefr, rubrica: open?.written?.rubrica ?? null });
+  }, [nivelFijo, loadingOpen, open]);
+  const guardadoFinal = useRef(false);
+  useEffect(() => {
+    if (!final || guardadoFinal.current) return;
+    guardadoFinal.current = true;
+    localStorage.setItem("cve_level", final.nivel);
+    const detalle = {
+      comprension: final.comprension,
+      expresion: final.expresion,
+      subnivel: final.subnivel,
+      media_bandas: final.mediaBandas,
+      revisar: final.revisar,
+      rubrica: open?.written?.rubrica ?? null,
+      corrector: open?.source ?? null,
+      pronunciacion: pron, // orientativa: no entra en el nivel
+    };
+    if (loggedIn) {
+      fetch("/api/profile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ result: { level: final.nivel, type: "final", final: detalle } }) }).catch(() => {});
+    } else if (person.email) {
+      fetch("/api/leads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...person, lang, stage: "result", level: final.nivel, tipo: "final", detalle }) }).catch(() => {});
+    }
+  }, [final]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (!nivelFijo && typeof window !== "undefined") localStorage.setItem("cve_level", r.estimated);
     if (hasLead && !nivelFijo) {
@@ -1086,6 +1125,7 @@ function Resultado({
         body: JSON.stringify({
           expressions: exprPayload,
           written: written.text?.trim() ? { band, text: written.text } : undefined,
+          objetivo: nivelFijo ?? undefined, // la rúbrica se aplica respecto al nivel medido en comprensión
           lang,
         }),
       })
@@ -1148,9 +1188,18 @@ function Resultado({
 
         <div className="card mt-3 overflow-hidden">
           <div className="flex flex-col items-center gap-2 bg-[var(--color-bone)] p-8 text-center">
-            <span className="text-sm text-ink-soft">{t("res.level")}</span>
-            <div className="display-xl text-brand">{r.estimated}</div>
-            <p className="max-w-md text-sm text-ink-soft">{levelDescription(r.estimated, lang)}</p>
+            <span className="text-sm text-ink-soft">{final ? t("final.title") : t("res.level")}</span>
+            <div className="display-xl text-brand">{final?.nivel ?? r.estimated}</div>
+            {final && <div className="text-sm text-ink-soft">{final.subnivel}</div>}
+            <p className="max-w-md text-sm text-ink-soft">{levelDescription(final?.nivel ?? r.estimated, lang)}</p>
+            {final && (
+              <div className="mt-2 flex flex-wrap justify-center gap-2 text-sm">
+                <span className="chip">{t("final.comp")}: {final.comprension}</span>
+                {final.expresion && <span className="chip">{t("final.expr")}: {final.expresion}</span>}
+              </div>
+            )}
+            {final && <p className="mt-1 max-w-md text-xs text-ink-soft">{t("final.how")}</p>}
+            {final?.revisar && <p className="mt-2 max-w-md rounded-xl bg-white px-3 py-2 text-sm">🧑‍🏫 {t("final.revisar")}</p>}
           </div>
 
           <div className="grid gap-4 p-6 sm:grid-cols-2">
@@ -1251,6 +1300,24 @@ function Resultado({
                       <span className="text-xs text-ink-soft">{open.written.wordCount} {t("res.words")}</span>
                     </div>
                     {open.written.feedback && <p className="mt-2 text-sm text-ink-soft">{open.written.feedback}</p>}
+                    {nivelFijo && open.written.rubrica && (
+                      <div className="mt-3 space-y-2">
+                        {CRITERIOS.map((c) => (
+                          <div key={c}>
+                            <div className="flex items-center gap-3">
+                              <span className="w-28 shrink-0 text-xs font-medium">{t(`rub.${c}`)}</span>
+                              <div className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--color-bone-2)]">
+                                <div className="h-full rounded-full bg-brand" style={{ width: `${(open.written!.rubrica![c].banda / 3) * 100}%` }} />
+                              </div>
+                              <span className="w-8 text-end text-xs text-ink-soft">{open.written!.rubrica![c].banda}/3</span>
+                            </div>
+                            {open.source === "claude" && open.written!.rubrica![c].evidencia && (
+                              <p className="ms-28 mt-0.5 ps-3 text-xs italic text-ink-soft">“{open.written!.rubrica![c].evidencia}”</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

@@ -91,6 +91,10 @@ export default function TestAdaptativoPage() {
     if (!objective || canDo == null || !anonOk) return;
     if (!user) {
       fetch("/api/leads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...person, lang, stage: "start" }) }).catch(() => {});
+      // La fase 2 (expresión) guarda el nivel final con estos datos sin volver a pedirlos.
+      try {
+        localStorage.setItem("cve_person", JSON.stringify(person));
+      } catch {}
     }
     const delta = L1S.find((x) => x.id === l1)?.delta ?? 0;
     const theta0 = CANDO_THETA[canDo] + delta;
@@ -129,7 +133,7 @@ export default function TestAdaptativoPage() {
     if (loggedRef.current) return;
     loggedRef.current = true;
     try {
-      localStorage.setItem("cve_adaptive_result", JSON.stringify({ global: p.global, perSkill: p.perSkill, objective }));
+      localStorage.setItem("cve_adaptive_result", JSON.stringify({ global: p.global, avgTheta: p.avgTheta, perSkill: p.perSkill, objective }));
       localStorage.setItem("cve_level", p.global); // lo usan /recomendacion y la fase 2 (/evaluacion?fase=produccion)
       localStorage.setItem("cve_objective", objective);
     } catch {}

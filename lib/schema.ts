@@ -61,7 +61,7 @@ create table if not exists evaluaciones (
   email       text not null,
   idioma      text not null default 'Español',
   nivel       text not null,              -- A1…C2
-  tipo        text not null,              -- clasico | adaptativo | certificacion
+  tipo        text not null,              -- clasico | adaptativo | certificacion | final (comprensión + expresión)
   verificado  boolean not null default false, -- true si el test se hizo con sesión iniciada
   detalle     jsonb,                      -- puntuaciones (gramática, pronunciación…)
   created_at  timestamptz not null default now()

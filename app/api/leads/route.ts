@@ -18,7 +18,8 @@ type Lead = {
   goals?: string[];
   lang?: string;
   stage?: "start" | "result";
-  tipo?: "clasico" | "adaptativo";
+  tipo?: "clasico" | "adaptativo" | "final";
+  detalle?: Record<string, unknown>; // solo tipo final: desglose comprensión / expresión
 };
 
 const txt = (v: unknown, n = 200) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : null);
@@ -61,9 +62,12 @@ export async function POST(req: Request) {
       await registrarEvaluacion({
         email,
         nivel: lead.level,
-        tipo: lead.tipo === "adaptativo" ? "adaptativo" : "clasico",
+        tipo: lead.tipo === "adaptativo" || lead.tipo === "final" ? lead.tipo : "clasico",
         verificado: false,
-        detalle: { gramatica: num(lead.grammarPercent), pronunciacion: num(lead.pronunciation) },
+        detalle:
+          lead.tipo === "final" && lead.detalle && JSON.stringify(lead.detalle).length < 4000
+            ? lead.detalle
+            : { gramatica: num(lead.grammarPercent), pronunciacion: num(lead.pronunciation) },
       });
     }
     return NextResponse.json({ ok: true });

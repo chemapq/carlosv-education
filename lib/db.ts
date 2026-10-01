@@ -188,7 +188,7 @@ export async function ensureSuperadmin(makeCreds: () => { salt: string; hash: st
 export type Evaluacion = {
   email: string;
   nivel: string;
-  tipo: "clasico" | "adaptativo" | "certificacion";
+  tipo: "clasico" | "adaptativo" | "certificacion" | "final"; // final = comprensión + expresión (lib/nivelFinal.ts)
   verificado: boolean;
   idioma?: string;
   detalle?: Record<string, unknown>;
