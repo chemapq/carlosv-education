@@ -43,6 +43,7 @@ const DICT: Record<string, Entry> = {
 
   skill_gramatica: { es: "Gramática y uso", en: "Grammar and usage", fr: "Grammaire et usage", pt: "Gramática e uso", de: "Grammatik und Gebrauch", it: "Grammatica e uso", zh: "语法与运用", ja: "文法と運用", hi: "व्याकरण और प्रयोग", ko: "문법과 활용", ru: "Грамматика и употребление", ar: "القواعد والاستخدام", sv: "Grammatik och användning" },
   skill_vocabulario: { es: "Vocabulario", en: "Vocabulary", fr: "Vocabulaire", pt: "Vocabulário", de: "Wortschatz", it: "Lessico", zh: "词汇", ja: "語彙", hi: "शब्दावली", ko: "어휘", ru: "Словарный запас", ar: "المفردات", sv: "Ordförråd" },
+  skill_lectora: { es: "Comprensión lectora", en: "Reading comprehension", fr: "Compréhension écrite", pt: "Compreensão escrita", de: "Leseverstehen", it: "Comprensione scritta", zh: "阅读理解", ja: "読解", hi: "पठन समझ", ko: "읽기 이해", ru: "Понимание текста", ar: "الفهم القرائي", sv: "Läsförståelse" },
   skill_auditiva: { es: "Comprensión auditiva", en: "Listening comprehension", fr: "Compréhension orale", pt: "Compreensão oral", de: "Hörverstehen", it: "Comprensione orale", zh: "听力理解", ja: "聴解", hi: "श्रवण समझ", ko: "듣기 이해", ru: "Аудирование", ar: "الفهم السمعي", sv: "Hörförståelse" },
   skill_audiovisual: { es: "Comprensión audiovisual", en: "Audiovisual comprehension", fr: "Compréhension audiovisuelle", pt: "Compreensão audiovisual", de: "Audiovisuelles Verstehen", it: "Comprensione audiovisiva", zh: "视听理解", ja: "視聴覚理解", hi: "दृश्य-श्रव्य समझ", ko: "시청각 이해", ru: "Аудиовизуальное понимание", ar: "الفهم السمعي البصري", sv: "Audiovisuell förståelse" },
 
