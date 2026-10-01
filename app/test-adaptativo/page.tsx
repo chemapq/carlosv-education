@@ -19,13 +19,16 @@ import {
   applyAnswer,
   isDone,
   buildProfile,
-  SKILLS,
   SKILL_ICON,
+  MAX_ITEMS,
+  MIN_ITEMS,
+  SE_OBJETIVO,
   type AdaptiveState,
   type AdaptiveItem,
   type Skill,
 } from "@/lib/adaptiveEngine";
 import type { MCQuestion, ImageQuestion, ListenQuestion, VideoQuestion } from "@/lib/questions";
+import type { ReadingQuestion } from "@/lib/banco";
 
 type Phase = "perfil" | "run" | "result";
 
@@ -41,8 +44,8 @@ const OBJECTIVES: { id: string; icon: string }[] = [
   { id: "cultura", icon: "🎭" },
 ];
 
-// Autoevaluación can-do → θ0 inicial (enruta el test, NO es el resultado).
-const CANDO_THETA = [-2.2, -1.5, -0.8, 0.1, 0.9, 1.7];
+// Autoevaluación can-do → θ0 inicial (enruta el test, NO es el resultado): centro de cada banda MCER del motor.
+const CANDO_THETA = [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5];
 
 // Lengua materna → pequeño ajuste de θ0 (las lenguas romances parten con ventaja léxica).
 const L1S: { id: string; delta: number }[] = [
@@ -53,7 +56,6 @@ const L1S: { id: string; delta: number }[] = [
   { id: "ar", delta: 0 },
 ];
 
-const MAX_ITEMS = 18;
 
 export default function TestAdaptativoPage() {
   const { user } = useAuth();
@@ -74,11 +76,16 @@ export default function TestAdaptativoPage() {
   // Traza de respuestas (para calibración Fase B).
   const trace = useRef<{ id: number; skill: Skill; b: number; correct: boolean }[]>([]);
 
-  function start() {
+  async function start() {
     if (!objective || canDo == null) return;
     const delta = L1S.find((x) => x.id === l1)?.delta ?? 0;
     const theta0 = CANDO_THETA[canDo] + delta;
-    const s = initState(theta0, objective);
+    // Ítems ya respondidos en intentos anteriores (con sesión): no se repiten.
+    const vistos: number[] = await fetch("/api/adaptive-log")
+      .then((r) => (r.ok ? r.json() : { vistos: [] }))
+      .then((d) => d.vistos ?? [])
+      .catch(() => []);
+    const s = initState(theta0, objective, vistos);
     trace.current = [];
     loggedRef.current = false;
     setState(s);
@@ -135,8 +142,10 @@ export default function TestAdaptativoPage() {
   // Progreso hacia la regla de parada (cobertura mínima por destreza).
   const progressPct = useMemo(() => {
     if (!state) return 0;
-    const cov = SKILLS.reduce((a, s) => a + Math.min(state.skills[s].count, 3), 0);
-    return Math.min(100, Math.round((cov / (SKILLS.length * 3)) * 100));
+    // Avance = lo que falta para la regla de parada: mínimo de ítems y precisión (error estándar).
+    const porItems = state.asked.length / MIN_ITEMS;
+    const porPrecision = (1.2 - state.global.se) / (1.2 - SE_OBJETIVO);
+    return Math.min(99, Math.round(Math.min(1, porItems, Math.max(0, porPrecision)) * 100));
   }, [state]);
 
   function speak(text: string) {
@@ -267,9 +276,12 @@ export default function TestAdaptativoPage() {
               <div>
                 <div className="text-sm text-ink-soft">{tr(lang, "globalLabel")}</div>
                 <div className="font-display text-6xl leading-none text-brand">{profile.global}</div>
+                {/* Subnivel (A2.1/A2.2…) como en los planes del Instituto Cervantes */}
+                <div className="mt-1 text-sm text-ink-soft">{profile.sublevel}</div>
               </div>
               <p className="pb-1 text-sm text-ink-soft">{tr(lang, "resultLead")}</p>
             </div>
+            <p className="mt-3 text-xs text-ink-soft">{tr(lang, "disclaimer")}</p>
 
             <div className="card mt-6 divide-y divide-[var(--color-line)]">
               {profile.perSkill.map((s) => (
@@ -316,7 +328,7 @@ export default function TestAdaptativoPage() {
 }
 
 function optionsOf(item: AdaptiveItem): string[] {
-  return (item.q as MCQuestion | ImageQuestion | ListenQuestion | VideoQuestion).options;
+  return (item.q as MCQuestion | ImageQuestion | ListenQuestion | VideoQuestion | ReadingQuestion).options;
 }
 
 function ItemView({ item, onSpeak, lang }: { item: AdaptiveItem; onSpeak: (t: string) => void; lang: string }) {
@@ -326,6 +338,15 @@ function ItemView({ item, onSpeak, lang }: { item: AdaptiveItem; onSpeak: (t: st
       <div>
         {q.context && <p className="mb-2 text-sm text-ink-soft">{q.context}</p>}
         <p className="text-xl font-medium">{q.prompt || tr(lang, "mcFallback")}</p>
+      </div>
+    );
+  }
+  if (item.kind === "read") {
+    const q = item.q as ReadingQuestion;
+    return (
+      <div>
+        <blockquote className="mb-4 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bone)] p-4 text-[15px] leading-relaxed">{q.text}</blockquote>
+        <p className="text-lg font-medium">{q.prompt}</p>
       </div>
     );
   }

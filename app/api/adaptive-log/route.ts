@@ -12,6 +12,17 @@ export const runtime = "nodejs";
 // del cuerpo no está autenticado y cualquiera podría apuntar un nivel a otro.
 // ============================================================
 
+// GET: ids de ítems que el alumno con sesión ya respondió en intentos anteriores (el test no los repite).
+export async function GET(req: Request) {
+  const u = await currentUser(req);
+  if (!u) return NextResponse.json({ vistos: [] });
+  const rows = await query<{ id: number }>(
+    `select distinct (r->>'id')::int as id from adaptive_runs, jsonb_array_elements(coalesce(responses, '[]'::jsonb)) r where email = $1`,
+    [u.email]
+  ).catch(() => []);
+  return NextResponse.json({ vistos: rows.map((r) => r.id) });
+}
+
 export async function POST(req: Request) {
   const b = await req.json().catch(() => ({}));
   const u = await currentUser(req);
@@ -28,7 +39,7 @@ export async function POST(req: Request) {
         nivel,
         typeof b.avgTheta === "number" ? b.avgTheta : null,
         skills ? JSON.stringify(skills) : null,
-        Array.isArray(b.responses) ? JSON.stringify(b.responses.slice(0, 60)) : null,
+        Array.isArray(b.responses) ? JSON.stringify(b.responses.slice(0, 60)) : null, // la traza alimenta la calibración y los "vistos"
       ]
     );
     if (u && nivel) {

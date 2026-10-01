@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start -p 3018",
     "lint": "eslint",
-    "test": "tsx lib/api-v1.test.ts"
+    "test": "tsx lib/cat.test.ts && tsx lib/api-v1.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.110.0",

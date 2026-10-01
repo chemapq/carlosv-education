@@ -1,13 +1,17 @@
 // ============================================================
-// Motor adaptativo — Fase A (Rasch-lite por destreza)
-// Implementa la propuesta del informe de investigación: perfila al usuario,
-// mantiene una habilidad θ POR DESTREZA, y en cada paso elige el ítem más
-// informativo (dificultad ≈ θ) de la destreza menos medida, ponderando por el
-// objetivo declarado. Devuelve un PERFIL desigual (spiky), no una nota única.
-//
-// "Rasch-lite": sin banco pre-calibrado usamos dificultad estimada a priori
-// (del nivel MCER del ítem) y una actualización online tipo Elo/Rasch de θ.
-// Cuando haya datos de uso, se sustituye por IRT calibrado (Fase B).
+// Motor adaptativo (CAT) — modelo de Rasch con estimación EAP
+// · Escala logit: dificultad a priori b del nivel MCER del ítem (hasta tener
+//   banco calibrado; scripts/calibrar-banco.ts la recalcula con respuestas reales).
+// · Nivel GLOBAL: EAP con todas las respuestas (θ y su error estándar).
+//   Perfil por destreza: EAP de cada destreza con previa centrada en el global
+//   (con pocas respuestas por destreza no se dispara).
+// · Selección: destreza menos medida (ponderada por objetivo) y, dentro de ella,
+//   azar entre los 5 ítems más informativos (b ≈ θ) → control de exposición.
+//   Los ítems vistos en intentos anteriores se excluyen (no se memorizan).
+// · Parada (con mínimo de ítems y cobertura de destrezas): EE ≤ 0,35 como los tests
+//   de referencia (Linguaskill, Oxford Placement), o antes si el intervalo del 90 %
+//   de θ cae entero dentro de una banda MCER (clasificación ya segura); o máximo de ítems.
+// Interfaz pública estable: initState, nextItem, applyAnswer, isDone, buildProfile.
 // ============================================================
 
 import {
@@ -21,76 +25,119 @@ import {
   type ListenQuestion,
   type VideoQuestion,
 } from "./questions";
+import { BANCO_GRAMATICA, BANCO_VOCABULARIO, BANCO_LECTORA, type ReadingQuestion } from "./banco";
+// Dificultades calibradas con respuestas reales (scripts/calibrar-banco.ts); vacío = a priori por nivel.
+import CALIBRACION from "./calibracion.json";
+const CAL = CALIBRACION as Record<string, number>;
 
-export type Skill = "gramatica" | "vocabulario" | "auditiva" | "audiovisual";
-export const SKILLS: Skill[] = ["gramatica", "vocabulario", "auditiva", "audiovisual"];
+export type Skill = "gramatica" | "vocabulario" | "lectora" | "auditiva" | "audiovisual";
+export const SKILLS: Skill[] = ["gramatica", "vocabulario", "lectora", "auditiva", "audiovisual"];
 
 export const SKILL_LABEL: Record<Skill, string> = {
   gramatica: "Gramática y uso",
   vocabulario: "Vocabulario",
+  lectora: "Comprensión lectora",
   auditiva: "Comprensión auditiva",
   audiovisual: "Comprensión audiovisual",
 };
-export const SKILL_ICON: Record<Skill, string> = { gramatica: "✍️", vocabulario: "🔤", auditiva: "🎧", audiovisual: "🎬" };
+export const SKILL_ICON: Record<Skill, string> = { gramatica: "✍️", vocabulario: "🔤", lectora: "📖", auditiva: "🎧", audiovisual: "🎬" };
 
-// Dificultad a priori (parámetro b) a partir del nivel MCER del ítem.
-const B: Record<Cefr, number> = { A1: -2, A2: -1, B1: 0, B2: 1, C1: 2, C2: 2.6 };
-const D = 1.7; // factor de escala logístico habitual en IRT
+// Dificultad a priori por nivel (centro de la banda). Bandas de 1 logit; cortes en los puntos medios.
+export const B: Record<Cefr, number> = { A1: -2.5, A2: -1.5, B1: -0.5, B2: 0.5, C1: 1.5, C2: 2.5 };
+const LEVELS: Cefr[] = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
 export type AdaptiveItem = {
   id: number;
   skill: Skill;
   b: number;
-  kind: "mc" | "img" | "listen" | "video";
-  q: MCQuestion | ImageQuestion | ListenQuestion | VideoQuestion;
+  kind: "mc" | "img" | "listen" | "video" | "read";
+  q: MCQuestion | ImageQuestion | ListenQuestion | VideoQuestion | ReadingQuestion;
   answer: number;
 };
 
-function buildPool(): AdaptiveItem[] {
+export function buildPool(): AdaptiveItem[] {
   const out: AdaptiveItem[] = [];
-  MC_QUESTIONS.forEach((q) => out.push({ id: q.id, skill: "gramatica", b: B[q.level], kind: "mc", q, answer: q.answer }));
-  IMG_QUESTIONS.forEach((q) => out.push({ id: q.id, skill: "vocabulario", b: B[q.level], kind: "img", q, answer: q.answer }));
-  LISTEN_QUESTIONS.forEach((q) => out.push({ id: q.id, skill: "auditiva", b: B[q.level], kind: "listen", q, answer: q.answer }));
-  VIDEO_QUESTIONS.forEach((q) => out.push({ id: q.id, skill: "audiovisual", b: B[q.level], kind: "video", q, answer: q.answer }));
+  const add = (q: { id: number; level: Cefr; answer: number }, skill: Skill, kind: AdaptiveItem["kind"]) =>
+    out.push({ id: q.id, skill, b: CAL[q.id] ?? B[q.level], kind, q: q as AdaptiveItem["q"], answer: q.answer });
+  MC_QUESTIONS.forEach((q) => add(q, "gramatica", "mc"));
+  BANCO_GRAMATICA.forEach((q) => add(q, "gramatica", "mc"));
+  BANCO_VOCABULARIO.forEach((q) => add(q, "vocabulario", "mc"));
+  IMG_QUESTIONS.forEach((q) => add(q, "vocabulario", "img"));
+  BANCO_LECTORA.forEach((q) => add(q, "lectora", "read"));
+  LISTEN_QUESTIONS.forEach((q) => add(q, "auditiva", "listen"));
+  VIDEO_QUESTIONS.forEach((q) => add(q, "audiovisual", "video"));
   return out;
 }
 
-export type SkillState = { theta: number; count: number; correct: number };
+export type Respuesta = { id: number; skill: Skill; b: number; correct: boolean };
+export type SkillState = { theta: number; se: number; count: number; correct: number };
 export type AdaptiveState = {
   items: AdaptiveItem[];
   asked: number[];
+  respuestas: Respuesta[];
+  theta0: number;
+  global: { theta: number; se: number };
   skills: Record<Skill, SkillState>;
   objective: string;
 };
 
+// Parámetros de la prueba
+export const MIN_ITEMS = 15;
+export const MAX_ITEMS = 32;
+export const SE_OBJETIVO = 0.35;
+export const MIN_POR_DESTREZA = 2;
+const SD_PREVIA = 1.2; // incertidumbre inicial sobre el nivel declarado
+const SD_PREVIA_DESTREZA = 0.8; // las destrezas se parecen al global salvo evidencia en contra
+
 // El objetivo declarado pondera qué destrezas priorizar (más ítems).
 const PRIORITY: Record<string, Partial<Record<Skill, number>>> = {
   turista: { auditiva: 1.4, vocabulario: 1.2 },
-  cultura: { audiovisual: 1.3, vocabulario: 1.2 },
-  nacionalidad: { auditiva: 1.2, gramatica: 1.1 },
-  pce: { gramatica: 1.3, audiovisual: 1.1 },
-  vivir_trabajar: { gramatica: 1.2, auditiva: 1.2 },
-  negocios: { gramatica: 1.2, auditiva: 1.1 },
-  cert_prof: { gramatica: 1.2 },
+  cultura: { audiovisual: 1.3, lectora: 1.2, vocabulario: 1.2 },
+  nacionalidad: { auditiva: 1.2, lectora: 1.2, gramatica: 1.1 },
+  pce: { gramatica: 1.3, lectora: 1.3, audiovisual: 1.1 },
+  vivir_trabajar: { gramatica: 1.2, auditiva: 1.2, lectora: 1.1 },
+  negocios: { gramatica: 1.2, lectora: 1.2, auditiva: 1.1 },
+  cert_prof: { gramatica: 1.2, lectora: 1.2 },
 };
 
-export function initState(theta0: number, objective: string): AdaptiveState {
-  const skills = {} as Record<Skill, SkillState>;
-  for (const s of SKILLS) skills[s] = { theta: theta0, count: 0, correct: 0 };
-  return { items: buildPool(), asked: [], skills, objective };
+const prob = (theta: number, b: number) => 1 / (1 + Math.exp(-(theta - b)));
+
+// EAP sobre una rejilla: media y desviación de la posterior (previa normal × verosimilitud Rasch).
+const GRID = Array.from({ length: 161 }, (_, i) => -4 + i * 0.05);
+export function eap(resp: { b: number; correct: boolean }[], mu: number, sd: number): { theta: number; se: number } {
+  let sw = 0, st = 0, st2 = 0;
+  for (const t of GRID) {
+    let logL = -((t - mu) ** 2) / (2 * sd * sd);
+    for (const r of resp) {
+      const p = prob(t, r.b);
+      logL += Math.log(r.correct ? p : 1 - p);
+    }
+    const w = Math.exp(logL);
+    sw += w; st += w * t; st2 += w * t * t;
+  }
+  const theta = st / sw;
+  return { theta, se: Math.sqrt(Math.max(st2 / sw - theta * theta, 0)) };
 }
 
-const prob = (theta: number, b: number) => 1 / (1 + Math.exp(-D * (theta - b)));
+/** `vistos`: ids respondidos en intentos anteriores; se excluyen mientras quede banco suficiente. */
+export function initState(theta0: number, objective: string, vistos: number[] = []): AdaptiveState {
+  const todos = buildPool();
+  const nuevos = todos.filter((it) => !vistos.includes(it.id));
+  // Si un alumno repite muchas veces y el banco se agota, se reutilizan los más antiguos.
+  const items = nuevos.length >= MAX_ITEMS * 2 ? nuevos : todos;
+  const skills = {} as Record<Skill, SkillState>;
+  for (const s of SKILLS) skills[s] = { theta: theta0, se: SD_PREVIA, count: 0, correct: 0 };
+  return { items, asked: [], respuestas: [], theta0, global: { theta: theta0, se: SD_PREVIA }, skills, objective };
+}
 
-/** Siguiente ítem: destreza menos medida (ponderada por objetivo) + ítem con b≈θ. */
-export function nextItem(st: AdaptiveState, maxItems = 18): AdaptiveItem | null {
+/** Siguiente ítem: destreza menos medida (ponderada por objetivo) + azar entre los 5 con b más cercano a θ. */
+export function nextItem(st: AdaptiveState, maxItems = MAX_ITEMS, azar: () => number = Math.random): AdaptiveItem | null {
   if (st.asked.length >= maxItems) return null;
   const w = PRIORITY[st.objective] || {};
   let bestSkill: Skill | null = null;
   let bestScore = Infinity;
   for (const s of SKILLS) {
-    const hasItems = st.items.some((it) => it.skill === s && !st.asked.includes(it.id));
-    if (!hasItems) continue;
+    if (!st.items.some((it) => it.skill === s && !st.asked.includes(it.id))) continue;
     const score = st.skills[s].count / (w[s] ?? 1); // menor = menos medida / más prioritaria
     if (score < bestScore) {
       bestScore = score;
@@ -98,59 +145,71 @@ export function nextItem(st: AdaptiveState, maxItems = 18): AdaptiveItem | null 
     }
   }
   if (!bestSkill) return null;
-  const theta = st.skills[bestSkill].theta;
+  const theta = st.global.theta;
   const cand = st.items
     .filter((it) => it.skill === bestSkill && !st.asked.includes(it.id))
-    .sort((a, b) => Math.abs(a.b - theta) - Math.abs(b.b - theta));
-  return cand[0] ?? null;
+    .sort((a, b) => Math.abs(a.b - theta) - Math.abs(b.b - theta))
+    .slice(0, 5);
+  return cand[Math.floor(azar() * cand.length)] ?? null;
 }
 
-/** Registra la respuesta y actualiza θ de la destreza (Elo/Rasch online). */
+/** Registra la respuesta y reestima global y destreza por EAP. */
 export function applyAnswer(st: AdaptiveState, item: AdaptiveItem, chosen: number): AdaptiveState {
   const correct = chosen === item.answer;
-  const ss = st.skills[item.skill];
-  const P = prob(ss.theta, item.b);
-  const K = 0.8 / (1 + 0.08 * ss.count); // paso decreciente con el nº de respuestas
-  const theta = Math.max(-3, Math.min(3, ss.theta + K * ((correct ? 1 : 0) - P)));
-  return {
-    ...st,
-    asked: [...st.asked, item.id],
-    skills: { ...st.skills, [item.skill]: { theta, count: ss.count + 1, correct: ss.correct + (correct ? 1 : 0) } },
-  };
+  const respuestas = [...st.respuestas, { id: item.id, skill: item.skill, b: item.b, correct }];
+  const global = eap(respuestas, st.theta0, SD_PREVIA);
+  const skills = { ...st.skills };
+  for (const s of SKILLS) {
+    const rs = respuestas.filter((r) => r.skill === s);
+    const e = rs.length ? eap(rs, global.theta, SD_PREVIA_DESTREZA) : { theta: global.theta, se: SD_PREVIA_DESTREZA };
+    skills[s] = { theta: e.theta, se: e.se, count: rs.length, correct: rs.filter((r) => r.correct).length };
+  }
+  return { ...st, asked: [...st.asked, item.id], respuestas, global, skills };
 }
 
-/** Parada: todas las destrezas con banco alcanzan un mínimo, o se llega al máximo. */
-export function isDone(st: AdaptiveState, maxItems = 18, minPerSkill = 3): boolean {
+/** Parada: máximo de ítems, o precisión suficiente con mínimo de ítems y cobertura de destrezas. */
+export function isDone(st: AdaptiveState, maxItems = MAX_ITEMS, minPerSkill = MIN_POR_DESTREZA): boolean {
   if (st.asked.length >= maxItems) return true;
-  return SKILLS.every((s) => {
-    const hasItems = st.items.some((it) => it.skill === s);
-    return !hasItems || st.skills[s].count >= minPerSkill;
-  });
+  if (!st.items.some((it) => !st.asked.includes(it.id))) return true;
+  if (st.asked.length < MIN_ITEMS) return false;
+  const { theta, se } = st.global;
+  const clasificado = levelFromTheta(theta - 1.645 * se) === levelFromTheta(theta + 1.645 * se);
+  if (se > SE_OBJETIVO && !clasificado) return false;
+  return SKILLS.every((s) => !st.items.some((it) => it.skill === s) || st.skills[s].count >= minPerSkill);
 }
 
 export function levelFromTheta(t: number): Cefr {
-  if (t < -1.5) return "A1";
-  if (t < -0.5) return "A2";
-  if (t < 0.5) return "B1";
-  if (t < 1.5) return "B2";
-  return "C1";
+  const i = Math.floor(t - B.A1 + 0.5); // bandas de 1 logit centradas en B
+  return LEVELS[Math.max(0, Math.min(LEVELS.length - 1, i))];
 }
 
-// θ (−3..3) → porcentaje 0–100 para barras del perfil.
+/** Subnivel: mitad baja (.1) o alta (.2) de la banda, como A2.1/A2.2 del Instituto Cervantes. */
+export function sublevelFromTheta(t: number): string {
+  const lvl = levelFromTheta(t);
+  return `${lvl}.${t < B[lvl] ? 1 : 2}`;
+}
+
+// θ (−3..3 logit) → porcentaje 0–100 para barras del perfil.
 export function thetaToPct(t: number): number {
-  return Math.round(((t + 3) / 6) * 100);
+  return Math.round(Math.max(0, Math.min(1, (t + 3) / 6)) * 100);
 }
 
 export function buildProfile(st: AdaptiveState) {
   const perSkill = SKILLS.map((s) => ({
     skill: s,
     theta: st.skills[s].theta,
+    se: st.skills[s].se,
     level: levelFromTheta(st.skills[s].theta),
     pct: thetaToPct(st.skills[s].theta),
     count: st.skills[s].count,
     correct: st.skills[s].correct,
   }));
-  const measured = perSkill.filter((x) => x.count > 0);
-  const avg = measured.length ? measured.reduce((a, b) => a + b.theta, 0) / measured.length : 0;
-  return { perSkill, global: levelFromTheta(avg), avgTheta: avg };
+  return {
+    perSkill,
+    global: levelFromTheta(st.global.theta),
+    sublevel: sublevelFromTheta(st.global.theta),
+    avgTheta: st.global.theta, // nombre histórico: es el θ global (EAP), no una media
+    se: st.global.se,
+    items: st.asked.length,
+  };
 }
