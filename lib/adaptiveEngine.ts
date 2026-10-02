@@ -150,7 +150,19 @@ export function nextItem(st: AdaptiveState, maxItems = MAX_ITEMS, azar: () => nu
     .filter((it) => it.skill === bestSkill && !st.asked.includes(it.id))
     .sort((a, b) => Math.abs(a.b - theta) - Math.abs(b.b - theta))
     .slice(0, 5);
-  return cand[Math.floor(azar() * cand.length)] ?? null;
+  const it = cand[Math.floor(azar() * cand.length)];
+  return it ? barajarOpciones(it, azar) : null;
+}
+
+/** Orden de opciones nuevo en cada aparición: la posición de la correcta no se puede aprender. */
+function barajarOpciones(it: AdaptiveItem, azar: () => number): AdaptiveItem {
+  const q = it.q as { options: string[] };
+  const idx = q.options.map((_, i) => i);
+  for (let i = idx.length - 1; i > 0; i--) {
+    const j = Math.floor(azar() * (i + 1));
+    [idx[i], idx[j]] = [idx[j], idx[i]];
+  }
+  return { ...it, q: { ...it.q, options: idx.map((i) => q.options[i]) } as AdaptiveItem["q"], answer: idx.indexOf(it.answer) };
 }
 
 /** Registra la respuesta y reestima global y destreza por EAP. */

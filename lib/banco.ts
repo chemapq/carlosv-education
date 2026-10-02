@@ -22,7 +22,10 @@ type FuenteLectura = { level: Cefr; text: string; pcic: string; preguntas: { id:
 
 // Mezcla determinista (LCG sembrado con el id): mismas opciones y orden en cada visita.
 export function mezclar(id: number, ok: string, mal: string[]): { options: string[]; answer: number } {
-  let s = (id * 2654435761) >>> 0;
+  // Mezcla del id (finalizador de murmur3): ids consecutivos no dan el mismo orden.
+  let s = Math.imul(id ^ (id >>> 16), 0x85ebca6b);
+  s = Math.imul(s ^ (s >>> 13), 0xc2b2ae35);
+  s = (s ^ (s >>> 16)) >>> 0;
   const rnd = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32);
   const options = [ok, ...mal];
   for (let i = options.length - 1; i > 0; i--) {
@@ -37,7 +40,7 @@ const item = (f: Fuente): BancoItem => ({ id: f.id, level: f.level, prompt: f.pr
 // ---------------- Gramática y uso ----------------
 const GRAMATICA: Fuente[] = [
   // A1 · presente, ser/estar/hay, artículos, posesivos, interrogativos, gustar, preposiciones de lugar
-  { id: 1001, level: "A1", prompt: "En mi clase ____ veinte estudiantes.", ok: "hay", mal: ["están", "es", "son"], pcic: "Hay (existencia) frente a estar" },
+  { id: 1001, level: "A1", prompt: "En mi clase ____ veinte estudiantes.", ok: "hay", mal: ["están", "es", "tiene"], pcic: "Hay (existencia) frente a estar" },
   { id: 1002, level: "A1", prompt: "¿____ vives? —En Sevilla.", ok: "Dónde", mal: ["Qué", "Cuándo", "Cuál"], pcic: "Interrogativos" },
   { id: 1003, level: "A1", prompt: "____ hermana de Ana es médica.", ok: "La", mal: ["El", "Los", "Un"], pcic: "Artículo determinado: género y número" },
   { id: 1004, level: "A1", prompt: "—¿De quién son estos libros? —Son ____.", ok: "míos", mal: ["mi", "mis", "me"], pcic: "Posesivos tónicos" },
@@ -46,10 +49,10 @@ const GRAMATICA: Fuente[] = [
   { id: 1007, level: "A1", prompt: "Me gustan mucho ____.", ok: "las películas de acción", mal: ["la película de acción", "el cine", "ir al cine"], pcic: "Gustar: concordancia con el sujeto" },
   { id: 1008, level: "A1", prompt: "El banco está ____ la farmacia y el supermercado.", ok: "entre", mal: ["en", "de", "con"], pcic: "Preposiciones y locuciones de lugar" },
   // A2 · perfecto/indefinido/imperfecto, pronombres OD+OI, comparativos, perífrasis, estar + gerundio
-  { id: 1101, level: "A2", prompt: "Esta mañana ____ un café con leche.", ok: "he tomado", mal: ["tomaba", "tomaré", "tomo"], pcic: "Pretérito perfecto con marcadores de hoy" },
+  { id: 1101, level: "A2", prompt: "Hoy ya ____ dos cafés con leche.", ok: "he tomado", mal: ["tomaba", "tomaré", "tomo"], pcic: "Pretérito perfecto con marcadores de hoy" },
   { id: 1102, level: "A2", prompt: "El año pasado ____ a Italia con mis padres.", ok: "fuimos", mal: ["hemos ido", "iremos", "vamos"], pcic: "Pretérito indefinido con marcadores del pasado" },
   { id: 1103, level: "A2", prompt: "Cuando era pequeño, siempre ____ en la playa con mis primos.", ok: "jugaba", mal: ["jugué", "he jugado", "jugaré"], pcic: "Imperfecto para acciones habituales" },
-  { id: 1104, level: "A2", prompt: "—¿Has visto mis gafas? —Sí, ____ he dejado en la mesa.", ok: "te las", mal: ["te los", "se las", "las te"], pcic: "Pronombres de OI + OD" },
+  { id: 1104, level: "A2", prompt: "—¿Me traes mis gafas? —Ya ____ he dejado en la mesa.", ok: "te las", mal: ["te los", "se las", "las te"], pcic: "Pronombres de OI + OD" },
   { id: 1105, level: "A2", prompt: "Mi hermano es ____ alto ____ yo.", ok: "más / que", mal: ["más / de", "tan / que", "muy / que"], pcic: "Comparativos de superioridad" },
   { id: 1106, level: "A2", prompt: "Mañana ____ que levantarme a las seis.", ok: "tengo", mal: ["debo", "hay", "voy"], pcic: "Perífrasis de obligación: tener que" },
   { id: 1107, level: "A2", prompt: "No puedo hablar ahora, ____ cenando.", ok: "estoy", mal: ["soy", "he", "tengo"], pcic: "Estar + gerundio" },
@@ -66,32 +69,32 @@ const GRAMATICA: Fuente[] = [
   // B2 · subjuntivo (opinión negada, como si, relativas), condicional compuesto, concesivas, pasiva refleja, perífrasis
   { id: 1301, level: "B2", prompt: "No creo que ____ razón en este asunto.", ok: "tengas", mal: ["tienes", "tendrás", "tener"], pcic: "Subjuntivo con opinión negada" },
   { id: 1302, level: "C1", prompt: "Habla como si lo ____ todo.", ok: "supiera", mal: ["sabe", "sabría", "sepa"], pcic: "Como si + imperfecto de subjuntivo (PCIC C1)" },
-  { id: 1303, level: "B2", prompt: "Si me lo hubieras dicho antes, te ____.", ok: "habría ayudado", mal: ["ayudaría", "ayudé", "he ayudado"], pcic: "Condicionales irreales del pasado" },
+  { id: 1303, level: "B2", prompt: "Si me lo hubieras dicho antes, te ____.", ok: "habría ayudado", mal: ["ayudaré", "ayudé", "he ayudado"], pcic: "Condicionales irreales del pasado" },
   { id: 1304, level: "B2", prompt: "Aunque me ____ un millón de euros, no vendería esta casa.", ok: "dieran", mal: ["dan", "darán", "daban"], pcic: "Concesivas hipotéticas con aunque" },
   { id: 1305, level: "B2", prompt: "Busco un piso que ____ terraza y esté cerca del centro.", ok: "tenga", mal: ["tiene", "tendrá", "tuvo"], pcic: "Relativas con antecedente desconocido" },
-  { id: 1306, level: "B2", prompt: "En esta tienda ____ ordenadores de segunda mano.", ok: "se venden", mal: ["se vende de", "venden se", "se vendan"], pcic: "Pasiva refleja" },
+  { id: 1306, level: "B2", prompt: "En esta tienda ____ ordenadores de segunda mano.", ok: "se venden", mal: ["se vende", "se vendan", "son vendido"], pcic: "Pasiva refleja" },
   { id: 1307, level: "B2", prompt: "Llevo tres años ____ en esta empresa.", ok: "trabajando", mal: ["trabajar", "trabajado", "a trabajar"], pcic: "Perífrasis llevar + gerundio" },
-  { id: 1309, level: "B2", prompt: "Si tuviera más tiempo, ____ más deporte.", ok: "haría", mal: ["hago", "haré", "hacía"], pcic: "Condicionales irreales de presente" },
+  { id: 1309, level: "B2", prompt: "Si tuviera más tiempo, ____ más deporte.", ok: "haría", mal: ["hago", "haré", "hice"], pcic: "Condicionales irreales de presente" },
   { id: 1310, level: "B2", prompt: "Me pidió que le ____ el informe al día siguiente.", ok: "enviara", mal: ["envío", "enviaré", "enviaba"], pcic: "Influencia con referencia al pasado + imperfecto de subjuntivo" },
   { id: 1308, level: "B2", prompt: "Me sorprende que todavía no ____ la noticia.", ok: "hayan oído", mal: ["han oído", "oyeron", "oirán"], pcic: "Pretérito perfecto de subjuntivo con valoración" },
   // C1 · matices de modo, concesivas y condicionales complejas, reduplicación, colocaciones gramaticales
-  { id: 1401, level: "C1", prompt: "Por mucho que ____, no conseguirás convencerla.", ok: "insistas", mal: ["insistes", "insistirás", "insistir"], pcic: "Concesivas intensivas: por mucho que" },
+  { id: 1401, level: "C1", prompt: "Por mucho que ____ mañana, no conseguirás convencerla.", ok: "insistas", mal: ["insistes", "insistirás", "insistir"], pcic: "Concesivas intensivas: por mucho que" },
   { id: 1402, level: "C1", prompt: "____ sabido que venías, te habríamos preparado la cena.", ok: "De haber", mal: ["Al haber", "Por haber", "Con haber"], pcic: "De + infinitivo compuesto con valor condicional" },
   { id: 1403, level: "C1", prompt: "No es que no ____ ayudarte, es que no tengo tiempo.", ok: "quiera", mal: ["quiero", "querré", "querer"], pcic: "No es que + subjuntivo" },
   { id: 1404, level: "C1", prompt: "Siguió hablando ____ nadie le hiciera caso.", ok: "sin que", mal: ["sin", "a pesar", "salvo"], pcic: "Sin que + subjuntivo" },
-  { id: 1405, level: "C1", prompt: "Te lo explico otra vez ____ no te quede ninguna duda.", ok: "para que", mal: ["porque", "ya que", "puesto que"], pcic: "Finales frente a causales" },
-  { id: 1406, level: "C1", prompt: "Como no ____ pronto, perderemos el último tren.", ok: "nos demos prisa", mal: ["nos damos prisa", "nos daremos prisa", "darnos prisa"], pcic: "Como + subjuntivo con valor condicional" },
+  { id: 1405, level: "B1", prompt: "Te lo explico otra vez ____ no te quede ninguna duda.", ok: "para que", mal: ["porque", "ya que", "puesto que"], pcic: "Finales frente a causales" },
+  { id: 1406, level: "C1", prompt: "Como no ____ pronto, perderemos el último tren.", ok: "nos demos prisa", mal: ["nos daremos prisa", "nos diéramos prisa", "darnos prisa"], pcic: "Como + subjuntivo con valor condicional" },
   { id: 1407, level: "C1", prompt: "____ lo que digan, pienso presentarme al examen.", ok: "Digan", mal: ["Dicen", "Dirán", "Dijeran"], pcic: "Estructuras reduplicativas con subjuntivo" },
   { id: 1408, level: "B2", prompt: "Lo llamaré en cuanto ____ los resultados.", ok: "tenga", mal: ["tengo", "tendré", "tuve"], pcic: "Temporales con en cuanto: alternancia de modo (PCIC B2)" },
   // C2 · construcciones idiomáticas y marcadores de registro culto
   { id: 1501, level: "C2", prompt: "____ como sea, mañana entregamos el proyecto.", ok: "Sea", mal: ["Es", "Fuera", "Será"], pcic: "Reduplicación con valor concesivo: sea como sea" },
-  { id: 1502, level: "C2", prompt: "Cuanto más lo pienso, ____ me convence la idea.", ok: "menos", mal: ["más menos", "lo menos", "tan menos"], pcic: "Correlativas proporcionales" },
-  { id: 1503, level: "C2", prompt: "No bien ____ la noticia, salió corriendo hacia el hospital.", ok: "supo", mal: ["sabía", "supiera", "sabrá"], pcic: "Temporales de inmediatez de registro culto: no bien" },
-  { id: 1504, level: "C2", prompt: "Habríamos ganado el partido ____ no ser por aquel penalti.", ok: "de", mal: ["a", "por", "en"], pcic: "De no ser por: condicional negativa" },
+  { id: 1502, level: "B2", prompt: "Cuanto más lo pienso, ____ me convence la idea.", ok: "menos", mal: ["mucho menos", "lo menos", "menor"], pcic: "Correlativas proporcionales" },
+  { id: 1503, level: "C1", prompt: "Apenas ____ la noticia, salió corriendo hacia el hospital.", ok: "supo", mal: ["sabía", "supiera", "sabrá"], pcic: "Temporales de inmediatez: apenas + indefinido" },
+  { id: 1504, level: "C2", prompt: "Habríamos ganado el partido ____ no ser por aquel penalti.", ok: "de", mal: ["por", "en", "sin"], pcic: "De no ser por: condicional negativa" },
   { id: 1505, level: "C2", prompt: "Lo dijo ____ quien no quiere la cosa, pero todos entendimos la indirecta.", ok: "como", mal: ["cual", "tal", "así"], pcic: "Locuciones adverbiales idiomáticas" },
   { id: 1506, level: "C2", prompt: "¡Ni que ____ el dueño del bar! Siempre está dando órdenes.", ok: "fuera", mal: ["es", "sea", "sería"], pcic: "Ni que + imperfecto de subjuntivo (exclamativas)" },
   { id: 1507, level: "C2", prompt: "La propuesta, ____ de ser una solución, complica todavía más el problema.", ok: "lejos", mal: ["cerca", "pese", "debajo"], pcic: "Lejos de + infinitivo (contraargumentación)" },
-  { id: 1508, level: "C2", prompt: "Llamó ____ las cinco de la mañana para decir que estaba bien.", ok: "a eso de", mal: ["sobre de", "en torno", "hacia de"], pcic: "Aproximación temporal coloquial" },
+  { id: 1508, level: "B2", prompt: "Llamó ____ las cinco de la mañana para decir que estaba bien.", ok: "a eso de", mal: ["sobre de", "en torno", "hacia de"], pcic: "Aproximación temporal coloquial" },
 ];
 
 // ---------------- Vocabulario y colocaciones ----------------
@@ -119,10 +122,10 @@ const VOCABULARIO: Fuente[] = [
   { id: 2303, level: "B2", prompt: "Trabaja de sol a ____ para sacar adelante a su familia.", ok: "sol", mal: ["luna", "noche", "día"], pcic: "Expresiones idiomáticas frecuentes" },
   { id: 2304, level: "B2", prompt: "Las negociaciones están en un punto ____: nadie quiere ceder.", ok: "muerto", mal: ["vivo", "cerrado", "final"], pcic: "Expresiones: punto muerto" },
   { id: 2305, level: "B2", prompt: "Estoy hasta las ____ de tanto ruido.", ok: "narices", mal: ["manos", "orejas", "uñas"], pcic: "Registro coloquial: hartazgo" },
-  { id: 2306, level: "B2", prompt: "Este año la empresa ha tenido muchas ____: ha ganado más que nunca.", ok: "ganancias", mal: ["pérdidas", "deudas", "gastos"], pcic: "Economía básica" },
+  { id: 2306, level: "B1", prompt: "La empresa ha obtenido unos ____ récord: ha sido su mejor año.", ok: "beneficios", mal: ["gastos", "impuestos", "préstamos"], pcic: "Economía básica" },
   { id: 2401, level: "C1", prompt: "Su comentario me sentó como un ____ de agua fría.", ok: "jarro", mal: ["vaso", "plato", "chorro"], pcic: "Locuciones: un jarro de agua fría" },
   { id: 2402, level: "C1", prompt: "Es muy ____: pide dinero prestado y nunca lo devuelve.", ok: "caradura", mal: ["tacaño", "generoso", "despistado"], pcic: "Carácter: léxico valorativo" },
-  { id: 2403, level: "C1", prompt: "El proyecto se fue a ____ por falta de financiación.", ok: "pique", mal: ["ruina", "fondo", "menos"], pcic: "Locuciones: irse a pique" },
+  { id: 2403, level: "C1", prompt: "El proyecto se fue a ____ por falta de financiación.", ok: "pique", mal: ["pico", "ruina", "tope"], pcic: "Locuciones: irse a pique" },
   { id: 2404, level: "C1", prompt: "Tras el escándalo, el directivo presentó su ____.", ok: "dimisión", mal: ["despido", "jubilación", "contrato"], pcic: "Colocaciones: presentar la dimisión" },
   { id: 2501, level: "C2", prompt: "No hay mal que por ____ no venga.", ok: "bien", mal: ["mal", "suerte", "nada"], pcic: "Refranes" },
   { id: 2502, level: "C2", prompt: "Se le cayó la cara de ____ al ver lo que había hecho su hijo.", ok: "vergüenza", mal: ["pena", "miedo", "risa"], pcic: "Locuciones de emoción" },
@@ -147,7 +150,7 @@ const LECTURA: FuenteLectura[] = [
     text: "FARMACIA SAN JUAN · Horario: de lunes a viernes, de 9:00 a 14:00 y de 17:00 a 20:30. Sábados, de 10:00 a 14:00. Domingos, cerrado.",
     preguntas: [
       { id: 3003, prompt: "¿Puedes comprar en la farmacia un sábado a las 18:00?", ok: "No, los sábados cierra a las 14:00", mal: ["Sí, abre hasta las 20:30", "Sí, abre todo el día", "No, los sábados no abre"] },
-      { id: 3004, prompt: "¿Qué día está cerrada todo el día?", ok: "El domingo", mal: ["El sábado", "El lunes", "El viernes"] },
+      { id: 3004, prompt: "¿Qué día no abre la farmacia?", ok: "El domingo", mal: ["El sábado", "El lunes", "El viernes"] },
     ],
   },
   {
@@ -173,7 +176,7 @@ const LECTURA: FuenteLectura[] = [
     pcic: "Textos informativos sobre temas de actualidad",
     text: "Cada vez más empresas españolas ofrecen la posibilidad de teletrabajar dos o tres días por semana. Según una encuesta reciente, la mayoría de los trabajadores valoran el ahorro de tiempo en los desplazamientos, aunque muchos reconocen que echan de menos el contacto con sus compañeros. Los expertos recomiendan un modelo mixto que combine ambas opciones, ya que el trabajo totalmente a distancia puede provocar sensación de aislamiento.",
     preguntas: [
-      { id: 3201, prompt: "Según el texto, ¿qué valoran más los trabajadores del teletrabajo?", ok: "No perder tiempo en ir al trabajo", mal: ["Trabajar menos horas", "No ver a sus compañeros", "Ganar más dinero"] },
+      { id: 3201, prompt: "Según el texto, ¿qué valora la mayoría de los trabajadores del teletrabajo?", ok: "No perder tiempo en ir al trabajo", mal: ["Trabajar menos horas", "No ver a sus compañeros", "Ganar más dinero"] },
       { id: 3202, prompt: "¿Qué recomiendan los expertos?", ok: "Combinar el trabajo en casa y en la oficina", mal: ["Trabajar siempre desde casa", "Volver a la oficina todos los días", "Reducir la jornada laboral"] },
     ],
   },

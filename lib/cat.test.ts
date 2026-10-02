@@ -20,6 +20,11 @@ for (const lvl of ["A1", "A2", "B1", "B2", "C1", "C2"] as const) {
 assert.deepEqual(mezclar(1001, "a", ["b", "c", "d"]), mezclar(1001, "a", ["b", "c", "d"]), "mezcla determinista");
 const posiciones = new Set(pool.filter((i) => i.id >= 1000).map((i) => i.answer));
 assert.ok(posiciones.size >= 3, "la correcta no cae siempre en la misma posición");
+for (const kind of ["img", "listen", "video"] as const) {
+  const items = pool.filter((i) => i.kind === kind);
+  const enCero = items.filter((i) => i.answer === 0).length;
+  assert.ok(enCero <= Math.ceil(items.length / 2), `${kind}: la correcta no va casi siempre primera (${enCero}/${items.length})`);
+}
 
 // ---- Escala
 assert.equal(levelFromTheta(-3), "A1");
@@ -69,5 +74,18 @@ for (let i = 0; i < 20; i++) {
 }
 const segundo = initState(0, "turista", primero);
 assert.ok(segundo.items.every((it) => !primero.includes(it.id)), "el segundo intento no repite ítems");
+
+// ---- La correcta cambia de posición entre apariciones y sigue siendo la misma opción
+{
+  const pos = new Set<number>();
+  for (let k = 0; k < 40; k++) {
+    const it = nextItem(initState(0, "turista"), MAX_ITEMS, rnd)!;
+    const orig = pool.find((p) => p.id === it.id)!;
+    const opts = (x: typeof it) => (x.q as { options: string[] }).options;
+    assert.equal(opts(it)[it.answer], opts(orig)[orig.answer], `misma correcta tras barajar ${it.id}`);
+    pos.add(it.answer);
+  }
+  assert.ok(pos.size >= 3, "la correcta aparece en distintas posiciones");
+}
 
 console.log("cat: banco y motor OK");
