@@ -55,17 +55,20 @@ export function useTTS() {
     setSupported(typeof window !== "undefined" && "speechSynthesis" in window);
   }, []);
 
-  const speak = useCallback((text: string, bcp47 = "es-ES") => {
+  const speak = useCallback((text: string, bcp47 = "es-ES", rate = 0.95, onEnd?: () => void) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = bcp47;
-    u.rate = 0.95;
+    u.rate = rate;
     const voices = window.speechSynthesis.getVoices();
     const match = voices.find((v) => v.lang === bcp47) || voices.find((v) => v.lang.startsWith(bcp47.split("-")[0]));
     if (match) u.voice = match;
     u.onstart = () => setSpeaking(true);
-    u.onend = () => setSpeaking(false);
+    u.onend = () => {
+      setSpeaking(false);
+      onEnd?.();
+    };
     u.onerror = () => setSpeaking(false);
     window.speechSynthesis.speak(u);
   }, []);
@@ -91,12 +94,14 @@ export function useSTT() {
   const [confidence, setConfidence] = useState(0);
   const recRef = useRef<SRType | null>(null);
   const finalAccum = useRef("");
+  // Escucha abierta: el navegador corta tras un silencio; se reengancha hasta que la persona pulse parar.
+  const keepOpen = useRef(false);
 
   useEffect(() => {
     setSupported(!!getSR());
   }, []);
 
-  const start = useCallback((bcp47 = "es-ES") => {
+  const start = useCallback((bcp47 = "es-ES", abierta = false) => {
     const SR = getSR();
     if (!SR) return;
     try {
@@ -104,7 +109,8 @@ export function useSTT() {
     } catch {}
     const rec = new SR();
     rec.lang = bcp47;
-    rec.continuous = false;
+    keepOpen.current = abierta;
+    rec.continuous = abierta;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
     finalAccum.current = "";
@@ -135,8 +141,18 @@ export function useSTT() {
       setTranscript(live);
       if (conf) setConfidence(conf);
     };
-    rec.onerror = () => setListening(false);
-    rec.onend = () => setListening(false);
+    rec.onerror = (e: { error?: string }) => {
+      if (e?.error === "not-allowed" || e?.error === "service-not-allowed") keepOpen.current = false;
+    };
+    rec.onend = () => {
+      if (keepOpen.current && recRef.current === rec) {
+        try {
+          rec.start();
+          return;
+        } catch {}
+      }
+      setListening(false);
+    };
 
     recRef.current = rec;
     rec.start();
@@ -144,6 +160,7 @@ export function useSTT() {
   }, []);
 
   const stop = useCallback(() => {
+    keepOpen.current = false;
     try {
       recRef.current?.stop();
     } catch {}

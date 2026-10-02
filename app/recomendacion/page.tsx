@@ -37,11 +37,22 @@ export default function RecomendacionPage() {
   const [weeks, setWeeks] = useState(4);
   const [sedeId, setSedeId] = useState(SEDES[0].id);
   const [checking, setChecking] = useState(false);
+  // Llega desde la entrevista de Orientación con el plan ya decidido: no se vuelve a preguntar.
+  const [desdeOrientacion, setDesdeOrientacion] = useState(false);
 
   useEffect(() => {
-    const raw = user?.result?.level || (typeof window !== "undefined" ? localStorage.getItem("cve_level") : null);
+    const qs = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
+    const raw = user?.result?.level || (typeof window !== "undefined" ? localStorage.getItem("cve_level") : null) || qs.get("nivel");
     setLevel(raw && VALID_LEVELS.includes(raw) ? (raw as Cefr) : raw ? "C1" : null);
     if (user?.profile?.objective) setObjective(user.profile.objective);
+    if (qs.get("objetivo")) {
+      setObjective(qs.get("objetivo")!);
+      if (qs.get("sub") === "unas-semanas" || qs.get("sub") === "subir-nivel") setSub(qs.get("sub") as SubObjective);
+      const w = Number(qs.get("semanas"));
+      if (w >= 1 && w <= 12) setWeeks(w);
+      if (SEDES.some((x) => x.id === qs.get("sede"))) setSedeId(qs.get("sede")!);
+      setDesdeOrientacion(true);
+    }
   }, [user]);
 
   // Si ya lo contestó al registrarse, no se pregunta otra vez (se contrasta igualmente con Zoho).
@@ -106,7 +117,9 @@ export default function RecomendacionPage() {
     setChecking(false);
     // El CRM lo marca como grupo (B2B): no se le ofrecen cursos.
     if (r?.allowCourses === false) return setPhase("blocked");
-    setPhase(objective ? "sub" : "objective");
+    // Se relee la URL: este paso puede ejecutarse antes de que el estado de arriba se haya aplicado.
+    const pre = desdeOrientacion || new URLSearchParams(window.location.search).has("objetivo");
+    setPhase(pre ? "result" : objective ? "sub" : "objective");
   }
   function goToReserva() {
     if (!reco || !level) return;

@@ -76,4 +76,25 @@ create table if not exists crm_canal (
   id_presupuesto_grupo text,
   updated_at           timestamptz not null default now()
 );
+
+-- Diagnóstico profesional con MAP Habilidades (fase 2): CV → habilidades ESCO → brecha frente a la ocupación.
+-- El CV no se guarda aquí: solo el job_id de MAP y el resumen que se enseña y que lee Zoho.
+create table if not exists map_targets (
+  ocupacion  text primary key,   -- clave de lib/ocupaciones.ts
+  target_id  integer not null,   -- perfil objetivo creado en MAP
+  code       text,               -- ocupación ESCO
+  nombre     text,
+  created_at timestamptz not null default now()
+);
+create table if not exists diagnosticos (
+  id         uuid primary key default gen_random_uuid(),
+  email      text,
+  ocupacion  text not null,
+  job_id     integer not null,
+  estado     text not null default 'pending',  -- pending | running | completed | failed
+  resumen    jsonb,                             -- {cobertura, tiene[], faltan[], total, habilidades[]}
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists diagnosticos_email_idx on diagnosticos (lower(email));
 `;

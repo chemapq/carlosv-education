@@ -36,6 +36,18 @@ const Evaluacion = {
   },
 };
 
+const Diagnostico = {
+  type: "object",
+  description: "Diagnóstico profesional opcional (CV frente a una ocupación ESCO, con MAP Habilidades). El CV no se expone.",
+  properties: {
+    ocupacion: { type: "string", description: "Ocupación de destino (clave interna, p. ej. enfermeria, camarero)" },
+    cobertura: { type: ["number", "null"], description: "% de habilidades comprobadas que cumple" },
+    tiene: { type: "array", items: { type: "string" }, description: "Habilidades ESCO que ya cumple (en español)" },
+    faltan: { type: "array", items: { type: "string" }, description: "Habilidades ESCO que le faltan o debe reforzar" },
+    fecha: { type: "string", format: "date-time" },
+  },
+};
+
 const lista = (item: object) => ({
   type: "object",
   properties: { datos: { type: "array", items: item }, pagina: { type: "integer" }, limite: { type: "integer" }, hay_mas: { type: "boolean" } },
@@ -74,7 +86,14 @@ const SPEC = {
         summary: "Ficha de un alumno con todo su histórico de niveles",
         parameters: [email],
         responses: {
-          "200": { description: "OK", content: { "application/json": { schema: { allOf: [Alumno, { type: "object", properties: { evaluaciones: { type: "array", items: Evaluacion } } }] } } } },
+          "200": {
+            description: "OK",
+            content: {
+              "application/json": {
+                schema: { allOf: [Alumno, { type: "object", properties: { evaluaciones: { type: "array", items: Evaluacion }, diagnosticos_profesionales: { type: "array", items: Diagnostico } } }] },
+              },
+            },
+          },
           "404": { description: "No existe" },
           ...r401,
         },

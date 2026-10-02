@@ -115,7 +115,16 @@ export async function verAlumno(email: string) {
   const [a] = await query(`select * from (${ALUMNOS}) a where a.email = $1`, [e]);
   if (!a) return null;
   const evs = await query(`select * from evaluaciones where lower(email) = $1 order by created_at asc`, [e]);
-  return { ...alumno(a), evaluaciones: evs.map(evaluacion) };
+  // Diagnóstico profesional (MAP): solo el resumen; el CV nunca sale de MAP.
+  const dps = await query(`select ocupacion, resumen, updated_at from diagnosticos where lower(email) = $1 and estado = 'completed' order by updated_at asc`, [e]);
+  return {
+    ...alumno(a),
+    evaluaciones: evs.map(evaluacion),
+    diagnosticos_profesionales: dps.map((d) => {
+      const r = (d.resumen ?? {}) as { cobertura?: number | null; tiene?: string[]; faltan?: string[] };
+      return { ocupacion: d.ocupacion, cobertura: r.cobertura ?? null, tiene: r.tiene ?? [], faltan: r.faltan ?? [], fecha: iso(d.updated_at) };
+    }),
+  };
 }
 
 export async function listarEvaluaciones(desde: Date | null, limite: number, offset: number) {

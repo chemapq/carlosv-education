@@ -60,6 +60,28 @@ Zoho orquesta: ninguna de nuestras apps escribe en Zoho. Si más adelante quiere
 
 Después del 23/10 (fase 2, presupuesto aparte): banco de preguntas y rúbrica de Mar, que no se repitan preguntas entre intentos, módulo IA con Mapa de habilidades, capa de diseño (equipo de Rodri Vicencio), inglés, recordatorios cada 6-12 meses y aviso al profesor si el nivel real difiere del solicitado.
 
+### Fase 2 adelantada (3-4/10): Orientación como entrevista y diagnóstico con MAP
+
+- **Orientación** (`components/Orientacion.tsx`, guion en `lib/entrevista.ts`).
+  - Funciona como una entrevista de asesoría en el idioma del alumno (13 idiomas), con un guion fijo escrito a mano: así suena igual haya IA o no.
+  - Se presenta, hace una pregunta cada vez y lee las preguntas despacio (0,88x, con un botón «Más despacio» a 0,7x).
+  - El micrófono queda abierto hasta que el alumno pulsa «He terminado».
+  - Pregunta, por este orden: objetivo, profesión (solo si el objetivo es laboral o académico), cuándo, cuánto tiempo, nivel (confirma el del test) y ciudad.
+  - Resume para que el alumno lo confirme y cierra con un plan: curso de `recommendCourse`, ruta de `lib/routes.ts` y reserva con los datos ya rellenados.
+  - Al final ofrece repetir la entrevista en español para practicar.
+- **Diagnóstico profesional con MAP Habilidades** (MindColab, `lib/map.ts`). Opcional y solo para objetivos laborales o académicos.
+  - El alumno elige una ocupación de destino (`lib/ocupaciones.ts`), sube el CV y da su consentimiento.
+  - MAP extrae las habilidades ESCO; tarda de 2 a 6 minutos, con consultas cada 10 s.
+  - Al terminar se calcula la brecha frente al perfil objetivo de esa ocupación. El perfil se crea en MAP la primera vez y se guarda en `map_targets`.
+  - Aquí solo se guardan el `job_id` y el resumen; el CV no. Zoho ve el resumen en `GET /api/v1/alumnos/{email}` (`diagnosticos_profesionales`).
+  - La entrevista propia de MAP no se usa: solo pregunta en español técnico.
+  - Está apagado salvo `MAP_ACTIVO=1`, con `MAP_API_KEY` y `MAP_EMPRESA_ID` en el `.env` del servidor. **En producción no se enciende hasta firmar el DPA con MindColab.**
+  - Pendiente con MindColab:
+    - la purga real de los datos (su borrado es lógico);
+    - el tamaño máximo del CV;
+    - si `/occupations/`, que no está en el contrato, es estable;
+    - cómo trata los CV en otros idiomas.
+
 ## 2. Conexión con Zoho (transversal)
 
 Con la arquitectura decidida, **es una API nuestra por aplicación**, no un proyecto de sincronización:
