@@ -97,4 +97,10 @@ create table if not exists diagnosticos (
   updated_at timestamptz not null default now()
 );
 create index if not exists diagnosticos_email_idx on diagnosticos (lower(email));
+-- Extracciones que la persona pidió borrar y MAP no confirmó: hay que pedir la purga a MindColab.
+create table if not exists map_purgas (
+  job_id     integer primary key,
+  motivo     text,
+  created_at timestamptz not null default now()
+);
 `;

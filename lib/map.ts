@@ -70,11 +70,11 @@ export async function extraerCV(fichero: Blob, nombre: string): Promise<number> 
   return r.job_id;
 }
 
-export type Habilidad = { codigo: string; nombre: string; estado: string; nivel: string; evidencia: string; citada: boolean };
+export type Habilidad = { codigo: string; nombre: string; estado: string; nivel: string; evidencia: string; citada: boolean; confianza: number };
 export async function estadoExtraccion(jobId: number): Promise<{ estado: string; habilidades: Habilidad[] }> {
   const p = await llamar<{
     status: string;
-    skills: { skill_code: string; skill_name_es: string; status: string; expertise_level: string; evidence_text?: string; evidence_kind?: string }[];
+    skills: { skill_code: string; skill_name_es: string; status: string; expertise_level: string; evidence_text?: string; evidence_kind?: string; confidence_score?: number }[];
   }>(`/api/v1/extract/${jobId}/`);
   return {
     estado: p.status,
@@ -85,6 +85,7 @@ export async function estadoExtraccion(jobId: number): Promise<{ estado: string;
       nivel: s.expertise_level,
       evidencia: s.evidence_text ?? "",
       citada: s.evidence_kind === "cited" && !!s.evidence_text,
+      confianza: s.confidence_score ?? 0,
     })),
   };
 }
@@ -100,11 +101,12 @@ export async function targetDe(key: string): Promise<number> {
   if (!oc) throw new MapError(400, "ocupación desconocida");
   const tax = await taxonomyId();
   const encontradas = await llamar<{ code: string; name_es: string }[] | { results: { code: string; name_es: string }[] }>(
-    `/api/v1/occupations/?q=${encodeURIComponent(oc.buscar)}&taxonomy_id=${tax}`
+    `/api/v1/occupations/?q=${encodeURIComponent(oc.esco)}&taxonomy_id=${tax}`
   );
   const lista = Array.isArray(encontradas) ? encontradas : encontradas.results ?? [];
-  const occ = lista[0];
-  if (!occ) throw new MapError(404, `sin ocupación ESCO para «${oc.buscar}»`);
+  // Solo la ocupación exacta: la primera fila puede ser otra («camarero de pisos» para «camarero»).
+  const occ = lista.find((o) => o.name_es === oc.esco);
+  if (!occ) throw new MapError(404, `sin ocupación ESCO exacta «${oc.esco}»`);
   const borrador = await llamar<{ items: { skill_code: string; level?: string; top_provenance?: string }[] }>("/api/v1/targets/draft/resolve/", {
     method: "POST",
     json: { taxonomy_id: tax, occupation_code: occ.code, user_acts: [] },
@@ -132,35 +134,45 @@ export async function targetDe(key: string): Promise<number> {
 }
 
 export type Brecha = { cobertura: number | null; tiene: string[]; faltan: string[]; total: number };
-const COMPROBADOS = new Set(["cumple", "excede", "insuficiente", "falta"]);
+type ItemBrecha = { skill_code: string; skill_name_es: string; status: string };
 
-/** Brecha del CV (job_id) frente al perfil objetivo, resumida para mostrar y para Zoho. */
-export async function brecha(targetId: number, jobId: number): Promise<Brecha> {
-  const g = await llamar<{
-    stats: { total?: number; coverage?: { covered?: number; checked?: number; covered_pct_of_checked?: number } };
-    items: { skill_name_es: string; status: string }[];
-  }>("/api/v1/gaps/", { method: "POST", json: { target_id: targetId, supply_id: jobId } });
-  const items = g.items ?? [];
-  const pct = g.stats?.coverage?.covered_pct_of_checked;
-  return resumenBrecha(items, typeof pct === "number" ? pct : null, g.stats?.total ?? items.length);
+/**
+ * Brecha del CV (job_id) frente al perfil objetivo, resumida para mostrar y para Zoho.
+ * Sin la entrevista guiada de MAP casi nada queda «comprobado» (sin_evidencia / por_confirmar),
+ * así que la cobertura se estima cruzando las habilidades del puesto con las que MAP
+ * encontró en el CV (estado «tiene», citadas o deducidas). Es una estimación, y así se presenta.
+ */
+export async function brecha(targetId: number, jobId: number, codigosCV: Set<string>): Promise<Brecha> {
+  const g = await llamar<{ items: ItemBrecha[] }>("/api/v1/gaps/", { method: "POST", json: { target_id: targetId, supply_id: jobId } });
+  return resumenBrecha(g.items ?? [], codigosCV);
 }
 
-export function resumenBrecha(items: { skill_name_es: string; status: string }[], pct: number | null, total: number): Brecha {
-  const comprobados = items.filter((x) => COMPROBADOS.has(x.status));
-  const cubiertos = comprobados.filter((x) => x.status === "cumple" || x.status === "excede");
+export function resumenBrecha(items: ItemBrecha[], codigosCV: Set<string>): Brecha {
+  const tiene = items.filter((x) => x.status === "cumple" || x.status === "excede" || codigosCV.has(x.skill_code));
+  const faltan = items.filter((x) => !tiene.includes(x));
   return {
-    cobertura: pct ?? (comprobados.length ? Math.round((100 * cubiertos.length) / comprobados.length) : null),
-    tiene: cubiertos.map((x) => x.skill_name_es).slice(0, 12),
-    faltan: items.filter((x) => x.status === "falta" || x.status === "insuficiente").map((x) => x.skill_name_es).slice(0, 12),
-    total,
+    cobertura: items.length ? Math.round((100 * tiene.length) / items.length) : null,
+    tiene: tiene.map((x) => x.skill_name_es).slice(0, 12),
+    faltan: faltan.map((x) => x.skill_name_es).slice(0, 12),
+    total: items.length,
   };
 }
 
-/** Borrado en MAP (derecho de supresión). Ojo: en MAP es borrado lógico; la purga hay que pedirla a MindColab. */
-export async function borrarEnMap(jobId: number) {
+/**
+ * Borrado en MAP (derecho de supresión). Devuelve true solo si MAP confirma el borrado.
+ * El endpoint del contrato responde 404 para extracciones de CV (prueba del 3/10): un 404
+ * NO es «ya borrado». Lo que MAP no confirma queda en map_purgas para pedírselo a MindColab.
+ */
+export async function borrarEnMap(jobId: number): Promise<boolean> {
   try {
     await llamar(`/api/v1/individuals/${jobId}/delete/`, { method: "DELETE" });
+    return true;
   } catch (e) {
-    if (!(e instanceof MapError && e.status === 404)) throw e;
+    await anotarPurga(jobId, e instanceof MapError ? `${e.status} ${e.detalle}` : String(e));
+    return false;
   }
+}
+
+export async function anotarPurga(jobId: number, motivo: string) {
+  await query(`insert into map_purgas (job_id, motivo) values ($1, $2) on conflict (job_id) do nothing`, [jobId, motivo.slice(0, 300)]);
 }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/pg";
-import { mapActivo, estadoExtraccion, targetDe, brecha, borrarEnMap, MapError } from "@/lib/map";
+import { mapActivo, estadoExtraccion, targetDe, brecha, borrarEnMap, anotarPurga, MapError } from "@/lib/map";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -25,8 +25,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       if (ex.estado !== d.estado) await query(`update diagnosticos set estado = $2, updated_at = now() where id = $1`, [d.id, ex.estado]);
       return NextResponse.json({ estado: ex.estado, resumen: null });
     }
-    const b = await brecha(await targetDe(d.ocupacion), d.job_id);
-    const habilidades = ex.habilidades.filter((h) => h.estado === "tiene" && h.citada).map((h) => h.nombre).slice(0, 15);
+    const delCV = ex.habilidades.filter((h) => h.estado === "tiene");
+    const b = await brecha(await targetDe(d.ocupacion), d.job_id, new Set(delCV.map((h) => h.codigo)));
+    // Lo que MAP encontró en el CV: primero lo citado y lo de mayor nivel y confianza.
+    const NIVEL: Record<string, number> = { alto: 3, medio: 2, bajo: 1 };
+    const habilidades = delCV
+      .sort((x, y) => Number(y.citada) - Number(x.citada) || (NIVEL[y.nivel] ?? 0) - (NIVEL[x.nivel] ?? 0) || y.confianza - x.confianza)
+      .map((h) => h.nombre)
+      .slice(0, 15);
     const resumen = { ...b, habilidades };
     await query(`update diagnosticos set estado = 'completed', resumen = $2, updated_at = now() where id = $1`, [d.id, JSON.stringify(resumen)]);
     return NextResponse.json({ estado: "completed", resumen });
@@ -36,16 +42,17 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   }
 }
 
-/** Borra el diagnóstico aquí y en MAP (lo pide la persona desde la pantalla del resultado). */
+/**
+ * Borra el diagnóstico de nuestra base siempre. En MAP solo se da por borrado si MAP lo
+ * confirma; si no, queda en map_purgas y la respuesta lo dice (pendiente: true).
+ */
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const d = await fila((await params).id);
-  if (!d) return NextResponse.json({ ok: true });
-  try {
-    if (mapActivo()) await borrarEnMap(d.job_id);
-  } catch (e) {
-    console.error("[map] borrado en MAP", String(e));
-    return NextResponse.json({ error: "map" }, { status: 502 });
-  }
+  if (!d) return NextResponse.json({ ok: true, pendiente: false });
+  let confirmado = false;
+  if (mapActivo()) confirmado = await borrarEnMap(d.job_id);
+  else await anotarPurga(d.job_id, "MAP apagado al borrar");
+  if (!confirmado) console.error("[map] borrado no confirmado por MAP; anotado en map_purgas", d.job_id);
   await query(`delete from diagnosticos where id = $1`, [d.id]);
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, pendiente: !confirmado });
 }

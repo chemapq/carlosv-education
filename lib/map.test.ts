@@ -27,11 +27,13 @@ globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
   }
   if (u.pathname === "/api/v1/extract/41/")
     return json({ id: 41, status: "completed", skills: [{ skill_code: "s1", skill_name_es: "atender a clientes", status: "tiene", expertise_level: "alto", evidence_text: "5 años en sala", evidence_kind: "cited" }] });
-  if (u.pathname === "/api/v1/occupations/") return json([{ code: "esco:camarero", name_es: "camarero" }]);
+  if (u.pathname === "/api/v1/occupations/")
+    return json([{ code: "esco:pisos", name_es: "camarero de pisos/camarera de pisos" }, { code: "esco:camarero", name_es: "camarero/camarera" }]);
   if (u.pathname === "/api/v1/targets/draft/resolve/") return json({ items: [{ skill_code: "s1", level: "alto", top_provenance: "occupation_essential" }, { skill_code: "s2", level: "raro", top_provenance: "x" }] });
   if (u.pathname === "/api/v1/targets/") return json({ id: 99 }, 201);
   if (u.pathname === "/api/v1/gaps/")
-    return json({ stats: { total: 3, coverage: { covered_pct_of_checked: 50 } }, items: [{ skill_name_es: "atender a clientes", status: "cumple" }, { skill_name_es: "servir vino", status: "falta" }, { skill_name_es: "inglés", status: "sin_medir" }] });
+    // Como el MAP real sin entrevista: casi todo sin_evidencia / por_confirmar.
+    return json({ stats: { total: 4, coverage: { covered_pct_of_checked: null } }, items: [{ skill_code: "s1", skill_name_es: "atender a clientes", status: "sin_evidencia" }, { skill_code: "s2", skill_name_es: "servir vino", status: "sin_evidencia" }, { skill_code: "s3", skill_name_es: "cobrar", status: "cumple" }, { skill_code: "s4", skill_name_es: "inglés", status: "por_confirmar" }] });
   if (u.pathname === "/api/v1/individuals/41/delete/") return new Response(null, { status: 404 });
   return json({ error: "no" }, 500);
 }) as typeof fetch;
@@ -65,23 +67,27 @@ globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
   const creado = JSON.parse(llamadas.find((l) => l.url === "/api/v1/targets/")!.body as string);
   assert.deepEqual(creado.items[1], { skill_code: "s2", required_level: "medio", origin: "occupation_essential" });
   await assert.rejects(targetDe("astronauta"), MapError);
+  const resolve = JSON.parse(llamadas.find((l) => l.url === "/api/v1/targets/draft/resolve/")!.body as string);
+  assert.equal(resolve.occupation_code, "esco:camarero", "elige la ocupación exacta, no «camarero de pisos»");
 
-  // Brecha resumida.
-  const b = await brecha(99, 41);
+  // Brecha estimada: habilidades del puesto que están en el CV (tiene) o que MAP da por cumplidas.
+  const b = await brecha(99, 41, new Set(est.habilidades.filter((h) => h.estado === "tiene").map((h) => h.codigo)));
   assert.equal(b.cobertura, 50);
-  assert.deepEqual(b.tiene, ["atender a clientes"]);
-  assert.deepEqual(b.faltan, ["servir vino"]);
-  assert.equal(resumenBrecha([{ skill_name_es: "a", status: "cumple" }, { skill_name_es: "b", status: "insuficiente" }], null, 2).cobertura, 50);
+  assert.deepEqual(b.tiene, ["atender a clientes", "cobrar"]);
+  assert.deepEqual(b.faltan, ["servir vino", "inglés"]);
+  assert.equal(resumenBrecha([], new Set()).cobertura, null);
 
-  // Borrado idempotente (404 = ya borrado).
-  await borrarEnMap(41);
+  // Borrado: un 404 de MAP NO es borrado; queda anotado para pedir la purga a MindColab.
+  assert.equal(await borrarEnMap(41), false);
+  const [purga] = await query<{ motivo: string }>(`select motivo from map_purgas where job_id = 41`);
+  assert.match(purga.motivo, /^404/);
 
   // Zoho ve el resumen en la ficha, nunca el CV.
   await query(`insert into leads (name, email, stage) values ('Eva', 'eva@x.com', 'start')`);
   await query(`insert into diagnosticos (email, ocupacion, job_id, estado, resumen) values ('eva@x.com', 'camarero', 41, 'completed', $1)`, [JSON.stringify({ ...b, habilidades: [] })]);
   const ficha = await verAlumno("eva@x.com");
   assert.equal(ficha?.diagnosticos_profesionales[0].cobertura, 50);
-  assert.deepEqual(ficha?.diagnosticos_profesionales[0].faltan, ["servir vino"]);
+  assert.deepEqual(ficha?.diagnosticos_profesionales[0].faltan, ["servir vino", "inglés"]);
 
   // Ocupaciones: cada una con sector conocido y etiqueta en los 13 idiomas.
   for (const o of OCUPACIONES) {

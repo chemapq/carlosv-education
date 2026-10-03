@@ -80,14 +80,16 @@ export function DiagnosticoProfesional({ lang }: { lang: string }) {
 
   async function borrar() {
     if (!d) return;
-    await fetch(`/api/map/diagnostico/${d.id}`, { method: "DELETE" }).catch(() => null);
+    const r = await fetch(`/api/map/diagnostico/${d.id}`, { method: "DELETE" })
+      .then((x) => x.json())
+      .catch(() => null);
     try {
       localStorage.removeItem(CLAVE);
     } catch {}
     setD(null);
     setCv(null);
     setOk(false);
-    setError("dp_deleted");
+    setError(r?.pendiente === false ? "dp_deleted" : "dp_deleted_pending");
   }
 
   const nombreOcc = (k: string) => ocupacion(k)?.label[lang as "es"] ?? ocupacion(k)?.label.es ?? k;
