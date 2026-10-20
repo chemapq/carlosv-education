@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createUser, getUserByEmail } from "@/lib/db";
 import { makeHash, setSessionCookie, publicUser, seedSuperadmin } from "@/lib/auth";
+import { esMenor } from "@/lib/edad";
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 120) : undefined);
 
@@ -15,6 +16,7 @@ export async function POST(req: Request) {
   if (!email.includes("@") || email.length < 5) return NextResponse.json({ error: "invalid_email" }, { status: 400 });
   if (String(password).length < 6) return NextResponse.json({ error: "weak_password" }, { status: 400 });
   if (!b.consent) return NextResponse.json({ error: "consent_required" }, { status: 400 });
+  if (esMenor(b.birthDate)) return NextResponse.json({ error: "menor" }, { status: 400 });
   if (await getUserByEmail(email)) return NextResponse.json({ error: "email_exists" }, { status: 409 });
 
   // Datos que necesita Zoho (Last_Name, Pais_actual, Date_of_Birth): van en profile y salen por /api/v1/alumnos.

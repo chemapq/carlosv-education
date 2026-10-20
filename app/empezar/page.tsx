@@ -6,6 +6,7 @@ import Link from "next/link";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Prospeccion } from "@/components/Prospeccion";
 import { useI18n } from "@/lib/i18n";
+import { esMenor } from "@/lib/edad";
 import { useAuth } from "@/lib/useAuth";
 import type { Depth } from "@/lib/adaptive";
 
@@ -48,11 +49,12 @@ export default function EmpezarPage() {
     if (fromAgency === null) return setErr(t("reco.agencyQ"));
     if (fromAgency && !groupReason) return setErr(t("reg.groupWhy"));
     if (!consent) return setErr(t("auth.errConsent"));
+    if (esMenor(form.birthDate)) return setErr(t("form.minor14"));
     setLoading(true);
     const res = await register({ ...form, lang, consent, profile: { ...profile, fromAgency, groupReason: fromAgency ? groupReason || undefined : undefined } });
     setLoading(false);
     if (res.ok) return router.push("/test-adaptativo");
-    setErr(res.error === "email_exists" ? t("auth.haveAccount") : t("auth.errGeneric"));
+    setErr(res.error === "email_exists" ? t("auth.haveAccount") : res.error === "menor" ? t("form.minor14") : t("auth.errGeneric"));
   };
 
   return (

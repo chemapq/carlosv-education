@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { usarBaseDePrueba, query } from "./pg";
 import { createUser, getUserByEmail, updateUser, registrarEvaluacion, esComercial, nivelMcer, idZohoValido } from "./db";
 import { autorizado, listarAlumnos, verAlumno, listarEvaluaciones, marcarCanal, resultadosPorIdZoho } from "./api-v1";
+import { edad, esMenor } from "./edad";
+import { purgarDatosPersonales } from "./retencion";
 
 usarBaseDePrueba();
 
@@ -82,6 +84,27 @@ usarBaseDePrueba();
   const ag = (await listarAlumnos(null, 500, 0)).find((a) => a.email === "ana-grupo@x.com");
   assert.equal(ag?.viene_con_grupo, true);
   assert.equal(ag?.motivo_grupo, "erasmus");
+
+  // Menores de 14 (LOPDGDD): no se registran por la web.
+  const hoy = new Date(Date.UTC(2026, 9, 20));
+  assert.equal(edad("2012-10-20", hoy), 14, "cumple 14 hoy");
+  assert.equal(edad("2012-10-21", hoy), 13, "le falta un día");
+  assert.equal(edad("2026-12-01", hoy), null, "fecha futura");
+  assert.equal(edad("2010-02-30", hoy), null, "fecha imposible");
+  assert.equal(esMenor(""), false, "sin fecha no bloquea (el formulario ya la exige)");
+  assert.equal(esMenor("2020-01-01"), true);
+
+  // Conservación: pasado el plazo se borra el lead y el resultado se queda sin email; las cuentas no se tocan.
+  await query(`insert into leads (name, email, stage, ts) values ('Vieja', 'vieja@x.com', 'start', now() - interval '40 days')`);
+  await query(`insert into evaluaciones (email, nivel, tipo, created_at) values ('vieja@x.com', 'A2', 'adaptativo', now() - interval '40 days')`);
+  await query(`insert into evaluaciones (email, nivel, tipo, created_at) values ('ana@test.com', 'B2', 'final', now() - interval '40 days')`);
+  const purga = await purgarDatosPersonales(30);
+  assert.ok(purga.leads >= 1 && purga.evaluaciones >= 1);
+  assert.equal((await query(`select 1 from leads where email = 'vieja@x.com'`)).length, 0, "lead borrado");
+  assert.equal((await query(`select 1 from evaluaciones where email = 'vieja@x.com'`)).length, 0, "resultado sin email");
+  assert.equal((await query(`select 1 from evaluaciones where nivel = 'A2' and email is null`)).length, 1, "el resultado se conserva");
+  assert.equal((await query(`select 1 from evaluaciones where email = 'ana@test.com' and nivel = 'B2'`)).length, 1, "la cuenta conserva su histórico");
+  assert.ok((await query(`select 1 from leads where email = 'ana-grupo@x.com'`)).length === 1, "lo reciente no se toca");
 
   console.log("api-v1: datos y API OK");
 })().catch((e) => {

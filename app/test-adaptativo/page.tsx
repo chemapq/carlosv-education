@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { useI18n } from "@/lib/i18n";
+import { esMenor } from "@/lib/edad";
 import { useAuth } from "@/lib/useAuth";
 import { tr } from "@/lib/adaptiveI18n";
 import {
@@ -77,11 +78,13 @@ export default function TestAdaptativoPage() {
   const [fromAgency, setFromAgency] = useState<boolean | null>(null);
   const [groupReason, setGroupReason] = useState("");
   const [consent, setConsent] = useState(false);
+  const menor = esMenor(person.birthDate);
   const datosOk =
     (["name", "lastName", "phone", "country", "birthDate"] as const).every((k) => person[k].trim()) &&
     /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(person.email.trim()) &&
     fromAgency !== null &&
     (!fromAgency || !!groupReason) &&
+    !menor &&
     consent;
   const anonOk = !!user || !!idZoho || datosOk;
   const router = useRouter();
@@ -323,6 +326,7 @@ export default function TestAdaptativoPage() {
                     </label>
                   ))}
                 </div>
+                {menor && <p className="mt-3 rounded-xl border border-brand bg-brand/5 p-3 text-sm text-brand">{t("form.minor14")}</p>}
                 <fieldset className="mt-4">
                   <legend className="text-sm text-ink-soft">{`${t("reco.agencyQ")} (${t("form.required")})`}</legend>
                   <div className="mt-2 flex flex-wrap gap-2">

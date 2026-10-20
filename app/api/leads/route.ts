@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { query } from "@/lib/pg";
 import { currentUser } from "@/lib/auth";
 import { registrarEvaluacion, idZohoValido, MOTIVOS_GRUPO } from "@/lib/db";
+import { esMenor } from "@/lib/edad";
 
 export const runtime = "nodejs";
 
@@ -55,6 +56,8 @@ export async function POST(req: Request) {
   if (!lead.email && !lead.phone && !lead.name) {
     return NextResponse.json({ ok: false, error: "empty" }, { status: 400 });
   }
+  // Menores de 14: no se recogen sus datos por la web (entran con el enlace de su colegio o agencia).
+  if (esMenor(lead.birthDate)) return NextResponse.json({ ok: false, error: "menor" }, { status: 400 });
 
   const email = txt(lead.email)?.toLowerCase() ?? null;
   const stage = lead.stage === "result" ? "result" : "start";
