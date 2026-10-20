@@ -1073,8 +1073,17 @@ function Resultado({
     };
     if (loggedIn) {
       fetch("/api/profile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ result: { level: final.nivel, type: "final", final: detalle } }) }).catch(() => {});
-    } else if (person.email) {
-      fetch("/api/leads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...person, lang, stage: "result", level: final.nivel, tipo: "final", detalle }) }).catch(() => {});
+    } else {
+      let idZoho: string | null = null;
+      try {
+        idZoho = localStorage.getItem("cve_zoho_id");
+      } catch {}
+      const body = idZoho
+        ? { idZoho, lang, stage: "result", level: final.nivel, tipo: "final", detalle } // entrada A: sin datos personales
+        : person.email
+          ? { ...person, lang, stage: "result", level: final.nivel, tipo: "final", detalle }
+          : null;
+      if (body) fetch("/api/leads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => {});
     }
   }, [final]); // eslint-disable-line react-hooks/exhaustive-deps
 

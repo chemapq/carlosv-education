@@ -1,8 +1,8 @@
 // Capa de datos y API v1 contra un Postgres real en memoria (PGlite). Ejecutar: npm test
 import assert from "node:assert/strict";
 import { usarBaseDePrueba, query } from "./pg";
-import { createUser, getUserByEmail, updateUser, registrarEvaluacion, esComercial, nivelMcer } from "./db";
-import { autorizado, listarAlumnos, verAlumno, listarEvaluaciones, marcarCanal } from "./api-v1";
+import { createUser, getUserByEmail, updateUser, registrarEvaluacion, esComercial, nivelMcer, idZohoValido } from "./db";
+import { autorizado, listarAlumnos, verAlumno, listarEvaluaciones, marcarCanal, resultadosPorIdZoho } from "./api-v1";
 
 usarBaseDePrueba();
 
@@ -62,6 +62,26 @@ usarBaseDePrueba();
   assert.equal(autorizado(req("Bearer clave-larga-de-prueba")), true);
   assert.equal(autorizado(req("Bearer otra")), false);
   assert.equal(autorizado(req()), false);
+
+  // Acta 20/10 · Entrada A: enlace desde Zoho con ?id=, sin datos personales.
+  assert.equal(idZohoValido("3612345000001"), true);
+  assert.equal(idZohoValido("ana@x.com"), false, "un email no es un ID de ficha");
+  assert.equal(idZohoValido("a b"), false);
+  await registrarEvaluacion({ idZoho: "3612345000001", nivel: "B1", tipo: "adaptativo", verificado: false, detalle: { respuestas: [{ id: 1001, correcta: true }] } });
+  await registrarEvaluacion({ idZoho: "no valido!", nivel: "B1", tipo: "adaptativo", verificado: false });
+  const ra = await resultadosPorIdZoho("3612345000001");
+  assert.equal(ra.length, 1);
+  assert.equal(ra[0].email, null, "la entrada A no guarda email");
+  assert.equal(ra[0].nivel, "B1");
+  assert.deepEqual((ra[0].detalle as { respuestas: unknown[] }).respuestas.length, 1);
+  assert.equal((await resultadosPorIdZoho("otro")).length, 0);
+  assert.ok((await listarEvaluaciones(null, 500, 0)).some((e) => e.id_zoho === "3612345000001"), "también sale en /evaluaciones");
+
+  // Entrada B: la respuesta de grupo/agencia del formulario llega a Zoho.
+  await query(`insert into leads (name, email, stage, from_agency, group_reason) values ('Ana', 'ana-grupo@x.com', 'start', true, 'erasmus')`);
+  const ag = (await listarAlumnos(null, 500, 0)).find((a) => a.email === "ana-grupo@x.com");
+  assert.equal(ag?.viene_con_grupo, true);
+  assert.equal(ag?.motivo_grupo, "erasmus");
 
   console.log("api-v1: datos y API OK");
 })().catch((e) => {

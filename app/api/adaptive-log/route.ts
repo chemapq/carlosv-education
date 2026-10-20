@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/pg";
 import { currentUser } from "@/lib/auth";
-import { registrarEvaluacion, updateUser } from "@/lib/db";
+import { registrarEvaluacion, updateUser, idZohoValido } from "@/lib/db";
 
 export const runtime = "nodejs";
 
@@ -29,12 +29,15 @@ export async function POST(req: Request) {
   const email = u?.email ?? ((b.email || "").toString().slice(0, 200) || null);
   const nivel = (b.global || "").toString().slice(0, 4) || null;
   const skills = Array.isArray(b.skills) ? b.skills.slice(0, 20) : null;
+  const idZoho = !u && idZohoValido(b.idZoho) ? b.idZoho : null; // entrada A: sin email
+  const respuestas = Array.isArray(b.respuestas) ? b.respuestas.slice(0, 60) : null;
 
   try {
     await query(
-      `insert into adaptive_runs (email, objective, global_level, avg_theta, skills, responses) values ($1, $2, $3, $4, $5::jsonb, $6::jsonb)`,
+      `insert into adaptive_runs (email, id_zoho, objective, global_level, avg_theta, skills, responses) values ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb)`,
       [
-        email,
+        idZoho ? null : email,
+        idZoho,
         (b.objective || "").toString().slice(0, 60) || null,
         nivel,
         typeof b.avgTheta === "number" ? b.avgTheta : null,
@@ -46,7 +49,7 @@ export async function POST(req: Request) {
       // El adaptativo es la entrada principal: su nivel es el del perfil (Mi panel, recomendación).
       const entry = { level: nivel, type: "adaptive" as const, at: new Date().toISOString() };
       await updateUser(u.id, { result: entry, results: [...(u.results ?? []), entry].slice(-30) });
-      await registrarEvaluacion({ email: u.email, nivel, tipo: "adaptativo", verificado: true, detalle: { objetivo: b.objective ?? null, habilidades: skills } });
+      await registrarEvaluacion({ email: u.email, nivel, tipo: "adaptativo", verificado: true, detalle: { objetivo: b.objective ?? null, habilidades: skills, respuestas } });
     }
   } catch (e) {
     console.error("[adaptive-log] no se pudo guardar", JSON.stringify({ email, nivel, error: String(e) }));

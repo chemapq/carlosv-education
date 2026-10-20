@@ -61,10 +61,29 @@ const L1S: { id: string; delta: number }[] = [
 export default function TestAdaptativoPage() {
   const { user } = useAuth();
   const { lang, dir, t } = useI18n();
-  // Sin sesión: datos del alumno (lead para Zoho) y consentimiento, como en el test clásico.
+  // Acta 20/10. Entrada A: llega desde Zoho con ?id=<ID de su ficha> → no se le piden datos.
+  // Entrada B: llega navegando → nombre, apellidos, email, teléfono, país, fecha de nacimiento y grupo/agencia, todo obligatorio.
+  const [idZoho, setIdZoho] = useState<string | null>(null);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("id");
+    const valido = id && /^[A-Za-z0-9_.-]{1,64}$/.test(id) ? id : null;
+    try {
+      if (valido) localStorage.setItem("cve_zoho_id", valido);
+      else localStorage.removeItem("cve_zoho_id"); // la fase 2 solo lo usa si este intento vino del enlace
+    } catch {}
+    queueMicrotask(() => setIdZoho(valido));
+  }, []);
   const [person, setPerson] = useState({ name: "", lastName: "", email: "", phone: "", country: "", birthDate: "" });
+  const [fromAgency, setFromAgency] = useState<boolean | null>(null);
+  const [groupReason, setGroupReason] = useState("");
   const [consent, setConsent] = useState(false);
-  const anonOk = !!user || (!!person.name.trim() && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(person.email.trim()) && consent);
+  const datosOk =
+    (["name", "lastName", "phone", "country", "birthDate"] as const).every((k) => person[k].trim()) &&
+    /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(person.email.trim()) &&
+    fromAgency !== null &&
+    (!fromAgency || !!groupReason) &&
+    consent;
+  const anonOk = !!user || !!idZoho || datosOk;
   const router = useRouter();
 
   const [phase, setPhase] = useState<Phase>("perfil");
@@ -84,13 +103,18 @@ export default function TestAdaptativoPage() {
   const [profile, setProfile] = useState<ReturnType<typeof buildProfile> | null>(null);
   const loggedRef = useRef(false);
 
-  // Traza de respuestas (para calibración Fase B).
+  // Traza de respuestas (calibración) y respuestas legibles para Zoho (acta 20/10: preguntas, respuestas y resultado).
   const trace = useRef<{ id: number; skill: Skill; b: number; correct: boolean }[]>([]);
+  const respuestas = useRef<{ id: number; destreza: Skill; pregunta: string; elegida: string; correcta: boolean }[]>([]);
 
   async function start() {
     if (!objective || canDo == null || !anonOk) return;
-    if (!user) {
-      fetch("/api/leads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...person, lang, stage: "start" }) }).catch(() => {});
+    if (!user && !idZoho) {
+      fetch("/api/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...person, fromAgency, groupReason: fromAgency ? groupReason : undefined, lang, stage: "start" }),
+      }).catch(() => {});
       // La fase 2 (expresión) guarda el nivel final con estos datos sin volver a pedirlos.
       try {
         localStorage.setItem("cve_person", JSON.stringify(person));
@@ -105,6 +129,7 @@ export default function TestAdaptativoPage() {
       .catch(() => []);
     const s = initState(theta0, objective, vistos);
     trace.current = [];
+    respuestas.current = [];
     loggedRef.current = false;
     setState(s);
     setCurrent(nextItem(s, MAX_ITEMS));
@@ -116,6 +141,14 @@ export default function TestAdaptativoPage() {
     if (chosen == null || !state || !current) return;
     const correct = chosen === current.answer;
     trace.current.push({ id: current.id, skill: current.skill, b: current.b, correct });
+    const q = current.q as { prompt?: string; audio?: string; image?: string; context?: string };
+    respuestas.current.push({
+      id: current.id,
+      destreza: current.skill,
+      pregunta: String(q.prompt || q.audio || q.image || q.context || "").slice(0, 200),
+      elegida: String(optionsOf(current)[chosen] ?? "").slice(0, 120),
+      correcta: correct,
+    });
     const s2 = applyAnswer(state, current, chosen);
     setState(s2);
     setChosen(null);
@@ -137,12 +170,23 @@ export default function TestAdaptativoPage() {
       localStorage.setItem("cve_level", p.global); // lo usan /recomendacion y la fase 2 (/evaluacion?fase=produccion)
       localStorage.setItem("cve_objective", objective);
     } catch {}
-    // Sin sesión, el resultado entra como lead (con sesión lo registra /api/adaptive-log en el perfil).
-    if (!user && person.email.trim()) {
+    const detalle = {
+      objetivo: objective,
+      subnivel: p.sublevel,
+      habilidades: p.perSkill.map((x) => ({ destreza: x.skill, nivel: x.level, preguntas: x.count, aciertos: x.correct })),
+      respuestas: respuestas.current,
+    };
+    // Sin sesión, el resultado va a Zoho por la API: por el ID de su ficha (entrada A) o como lead (entrada B).
+    // Con sesión lo registra /api/adaptive-log en el perfil.
+    if (!user && (idZoho || person.email.trim())) {
       fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...person, lang, stage: "result", level: p.global, tipo: "adaptativo" }),
+        body: JSON.stringify(
+          idZoho
+            ? { idZoho, lang, stage: "result", level: p.global, tipo: "adaptativo", detalle }
+            : { ...person, fromAgency, groupReason: fromAgency ? groupReason : undefined, lang, stage: "result", level: p.global, tipo: "adaptativo", detalle }
+        ),
       }).catch(() => {});
     }
     // Log best-effort para calibración incremental (Fase B). No bloquea la UX.
@@ -151,6 +195,8 @@ export default function TestAdaptativoPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         email: user?.email,
+        idZoho,
+        respuestas: respuestas.current,
         objective,
         global: p.global,
         avgTheta: p.avgTheta,
@@ -252,17 +298,19 @@ export default function TestAdaptativoPage() {
               </div>
             </div>
 
-            {!user && (
+            {!user && idZoho && <p className="card mt-5 p-5 text-sm text-ink-soft">{t("test.zohoLink")}</p>}
+
+            {!user && !idZoho && (
               <div className="card mt-5 p-6">
                 <h2 className="text-lg font-medium">{t("test.identify")}</h2>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   {([
                     ["name", t("test.field.name"), "text", true],
-                    ["lastName", t("test.field.lastName"), "text", false],
+                    ["lastName", t("test.field.lastName"), "text", true],
                     ["email", t("test.field.email"), "email", true],
-                    ["phone", t("test.field.phone"), "tel", false],
-                    ["country", t("test.field.country"), "text", false],
-                    ["birthDate", t("test.field.birthDate"), "date", false],
+                    ["phone", t("test.field.phone"), "tel", true],
+                    ["country", t("test.field.country"), "text", true],
+                    ["birthDate", t("test.field.birthDate"), "date", true],
                   ] as const).map(([k, label, type, req]) => (
                     <label key={k} className="text-sm">
                       <span className="mb-1 block text-ink-soft">{req ? `${label} (${t("form.required")})` : label}</span>
@@ -275,6 +323,35 @@ export default function TestAdaptativoPage() {
                     </label>
                   ))}
                 </div>
+                <fieldset className="mt-4">
+                  <legend className="text-sm text-ink-soft">{`${t("reco.agencyQ")} (${t("form.required")})`}</legend>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {([[false, t("reco.agencyNo")], [true, t("reco.agencyYes")]] as const).map(([v, label]) => (
+                      <button
+                        key={String(v)}
+                        type="button"
+                        aria-pressed={fromAgency === v}
+                        onClick={() => setFromAgency(v)}
+                        className={`rounded-xl border px-4 py-2 text-sm transition ${fromAgency === v ? "border-brand bg-brand/5 text-brand" : "border-[var(--color-line)] hover:border-ink"}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {fromAgency && (
+                    <select
+                      value={groupReason}
+                      onChange={(e) => setGroupReason(e.target.value)}
+                      aria-label={t("reg.groupWhy")}
+                      className="mt-3 w-full rounded-xl border border-[var(--color-line)] bg-white px-3 py-2 outline-none focus:border-brand"
+                    >
+                      <option value="">{t("reg.groupWhy")}</option>
+                      {(["summer", "school", "uni", "erasmus", "other"] as const).map((k) => (
+                        <option key={k} value={k}>{t(`reg.why.${k}`)}</option>
+                      ))}
+                    </select>
+                  )}
+                </fieldset>
                 <label className="mt-4 flex items-start gap-2.5 text-sm text-ink-soft">
                   <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 accent-[var(--color-brand)]" />
                   <span>

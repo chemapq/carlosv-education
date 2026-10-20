@@ -186,7 +186,8 @@ export async function ensureSuperadmin(makeCreds: () => { salt: string; hash: st
 // Evaluaciones (histórico que importa Zoho) y canal comercial (lo marca Zoho)
 // ============================================================
 export type Evaluacion = {
-  email: string;
+  email?: string | null;
+  idZoho?: string | null; // entrada A: ID de la ficha de Zoho, sin datos personales
   nivel: string;
   tipo: "clasico" | "adaptativo" | "certificacion" | "final"; // final = comprensión + expresión (lib/nivelFinal.ts)
   verificado: boolean;
@@ -202,10 +203,12 @@ export function nivelMcer(level?: string): string | null {
 
 export async function registrarEvaluacion(e: Evaluacion): Promise<void> {
   const nivel = nivelMcer(e.nivel);
-  const email = e.email?.trim().toLowerCase();
-  if (!nivel || !email) return;
-  await query(`insert into evaluaciones (email, idioma, nivel, tipo, verificado, detalle) values ($1, $2, $3, $4, $5, $6::jsonb)`, [
+  const email = e.email?.trim().toLowerCase() || null;
+  const idZoho = idZohoValido(e.idZoho) ? e.idZoho : null;
+  if (!nivel || (!email && !idZoho)) return;
+  await query(`insert into evaluaciones (email, id_zoho, idioma, nivel, tipo, verificado, detalle) values ($1, $2, $3, $4, $5, $6, $7::jsonb)`, [
     email,
+    idZoho,
     e.idioma || "Español",
     nivel,
     e.tipo,
@@ -213,6 +216,13 @@ export async function registrarEvaluacion(e: Evaluacion): Promise<void> {
     e.detalle ? JSON.stringify(e.detalle) : null,
   ]);
 }
+
+/** ID de ficha de Zoho tal como llega en el enlace (?id=): alfanumérico, sin datos personales. */
+export function idZohoValido(v: unknown): v is string {
+  return typeof v === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(v);
+}
+
+export const MOTIVOS_GRUPO = ["summer", "school", "uni", "erasmus", "other"] as const;
 
 /** ¿Se le puede vender? false solo si Zoho lo ha marcado como B2B (grupo). */
 export async function esComercial(email: string): Promise<boolean> {

@@ -13,7 +13,7 @@ const Alumno = {
     objetivo: { type: ["string", "null"], description: "Qué necesita del español según la Orientación (mejorar, cert_prof, nacionalidad, pce) o el objetivo del test" },
     perfil: { type: ["string", "null"], enum: ["estudiante", "profesional", "universitario", "senior", "erasmus", null], description: "Perfil elegido en la entrevista de Orientación" },
     viene_con_grupo: { type: ["boolean", "null"], description: "Lo que respondió en el alta a «¿vienes con un grupo o agencia?»" },
-    motivo_grupo: { type: ["string", "null"], enum: ["summer", "school", "uni", "other", null] },
+    motivo_grupo: { type: ["string", "null"], enum: ["summer", "school", "uni", "erasmus", "other", null], description: "Si viene con grupo o agencia: Summer Camp, Viaje escolar, Universidad, Erasmus Plus u Otro" },
     registrado: { type: "boolean", description: "true si tiene cuenta; false si solo dejó sus datos en el test" },
     canal: { type: ["string", "null"], enum: ["B2B", "B2C", null], description: "Lo que Zoho haya marcado con PUT .../canal" },
     id_presupuesto_grupo: { type: ["string", "null"] },
@@ -27,12 +27,17 @@ const Evaluacion = {
   type: "object",
   properties: {
     id: { type: "string", format: "uuid" },
-    email: { type: "string" },
+    email: { type: ["string", "null"], description: "null en la entrada A (enlace desde Zoho): solo se guarda el identificador" },
+    id_zoho: { type: ["string", "null"], description: "Entrada A: el ID de ficha que Zoho puso en el enlace del test (?id=)" },
     idioma: { type: "string", example: "Español" },
     nivel: { type: "string", enum: ["A1", "A2", "B1", "B2", "C1", "C2"] },
     tipo: { type: "string", enum: ["clasico", "adaptativo", "certificacion", "final"], description: "final = nivel combinado de comprensión (adaptativo) y expresión escrita (rúbrica); es el que conviene usar" },
     verificado: { type: "boolean", description: "true si se hizo con sesión iniciada (email comprobado por la cuenta)" },
-    detalle: { type: ["object", "null"], description: "Puntuaciones del test (gramática, pronunciación…)" },
+    detalle: {
+      type: ["object", "null"],
+      description:
+        "Desglose. Adaptativo: objetivo, habilidades (nivel por destreza) y respuestas [{id, destreza, pregunta, elegida, correcta}]. Final: comprensión, expresión, subnivel, rúbrica y si conviene que lo revise un profesor",
+    },
     fecha: { type: "string", format: "date-time" },
   },
 };
@@ -116,9 +121,22 @@ const SPEC = {
         responses: { "200": { description: "Guardado" }, "400": { description: "Datos no válidos" }, ...r401 },
       },
     },
+    "/resultados/{id}": {
+      get: {
+        summary: "Entrada A: resultados del alumno que llegó con el enlace ?id=<ID de Zoho>, del más reciente al más antiguo",
+        description: "Zoho manda al alumno a /test-adaptativo?id=<ID de su ficha>. No se le piden datos personales: el resultado queda asociado solo a ese ID.",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", pattern: "^[A-Za-z0-9_.-]{1,64}$" } }],
+        responses: {
+          "200": { description: "OK", content: { "application/json": { schema: { type: "object", properties: { id_zoho: { type: "string" }, resultados: { type: "array", items: Evaluacion } } } } } },
+          "400": { description: "ID con formato no válido" },
+          "404": { description: "Ese ID aún no ha hecho el test" },
+          ...r401,
+        },
+      },
+    },
     "/evaluaciones": {
       get: {
-        summary: "Cada test terminado, en orden de fecha",
+        summary: "Cada test terminado, en orden de fecha (entradas A y B)",
         parameters: paginado,
         responses: { "200": { description: "OK", content: { "application/json": { schema: lista(Evaluacion) } } }, ...r401 },
       },

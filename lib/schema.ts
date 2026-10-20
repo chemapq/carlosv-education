@@ -103,4 +103,13 @@ create table if not exists map_purgas (
   motivo     text,
   created_at timestamptz not null default now()
 );
+
+-- Acta 20/10: entrada A (enlace desde Zoho con el ID de su ficha) = solo identificador + resultados,
+-- sin datos personales. Entrada B (web) = lead con datos y la pregunta de grupo/agencia.
+alter table evaluaciones add column if not exists id_zoho text;
+alter table evaluaciones alter column email drop not null;
+create index if not exists evaluaciones_zoho_idx on evaluaciones (id_zoho);
+alter table adaptive_runs add column if not exists id_zoho text;
+alter table leads add column if not exists from_agency boolean;
+alter table leads add column if not exists group_reason text;
 `;

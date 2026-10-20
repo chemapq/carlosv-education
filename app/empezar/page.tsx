@@ -46,6 +46,7 @@ export default function EmpezarPage() {
     e.preventDefault();
     setErr(null);
     if (fromAgency === null) return setErr(t("reco.agencyQ"));
+    if (fromAgency && !groupReason) return setErr(t("reg.groupWhy"));
     if (!consent) return setErr(t("auth.errConsent"));
     setLoading(true);
     const res = await register({ ...form, lang, consent, profile: { ...profile, fromAgency, groupReason: fromAgency ? groupReason || undefined : undefined } });
@@ -74,10 +75,13 @@ export default function EmpezarPage() {
                 <input required placeholder={req(t("test.field.lastName"))} value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
               </div>
               <input required type="email" placeholder={req(t("test.field.email"))} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
-              <input placeholder={t("test.field.phone")} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+              <input required type="tel" placeholder={req(t("test.field.phone"))} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
               <div className="grid gap-3 sm:grid-cols-2">
                 <input required placeholder={req(t("test.field.country"))} value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
-                <input type="date" aria-label={t("test.field.birthDate")} title={t("test.field.birthDate")} value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+                <label className="block text-sm">
+                  <span className="mb-1 block text-ink-soft">{req(t("test.field.birthDate"))}</span>
+                  <input required type="date" max={new Date().toISOString().slice(0, 10)} value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+                </label>
               </div>
               <input required type="password" minLength={6} placeholder={req(t("auth.password"))} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
             </div>
@@ -99,13 +103,14 @@ export default function EmpezarPage() {
               </div>
               {fromAgency && (
                 <select
+                  required
                   value={groupReason}
                   onChange={(e) => setGroupReason(e.target.value)}
                   aria-label={t("reg.groupWhy")}
                   className="mt-3 w-full rounded-xl border border-[var(--color-line)] bg-white px-3 py-2.5 outline-none focus:border-brand"
                 >
                   <option value="">{t("reg.groupWhy")}</option>
-                  {(["summer", "school", "uni", "other"] as const).map((k) => (
+                  {(["summer", "school", "uni", "erasmus", "other"] as const).map((k) => (
                     <option key={k} value={k}>{t(`reg.why.${k}`)}</option>
                   ))}
                 </select>

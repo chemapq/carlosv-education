@@ -45,6 +45,8 @@ with l as (
          (array_agg(phone order by ts desc) filter (where phone is not null))[1] as phone,
          (array_agg(country order by ts desc) filter (where country is not null))[1] as country,
          (array_agg(birth_date order by ts desc) filter (where birth_date is not null))[1] as birth_date,
+         (array_agg(from_agency order by ts desc) filter (where from_agency is not null))[1] as from_agency,
+         (array_agg(group_reason order by ts desc) filter (where group_reason is not null))[1] as group_reason,
          max(ts) as ts
   from leads where email is not null and email <> '' group by lower(email)
 ), base as (
@@ -56,8 +58,8 @@ with l as (
          coalesce(u.profile->>'birthDate', l.birth_date) as fecha_nacimiento,
          u.profile->>'objective' as objetivo,
          u.profile->>'perfil' as perfil,
-         (u.profile->>'fromAgency')::boolean as viene_con_grupo,
-         u.profile->>'groupReason' as motivo_grupo,
+         coalesce((u.profile->>'fromAgency')::boolean, l.from_agency) as viene_con_grupo,
+         coalesce(u.profile->>'groupReason', l.group_reason) as motivo_grupo,
          u.id is not null as registrado,
          greatest(u.created_at, l.ts) as actualizado
   from (select * from users where role = 'student') u
@@ -103,7 +105,8 @@ export async function listarAlumnos(desde: Date | null, limite: number, offset: 
 
 const evaluacion = (r: Record<string, unknown>) => ({
   id: r.id,
-  email: r.email,
+  email: r.email ?? null,
+  id_zoho: r.id_zoho ?? null,
   idioma: r.idioma,
   nivel: r.nivel,
   tipo: r.tipo,
@@ -134,6 +137,12 @@ export async function listarEvaluaciones(desde: Date | null, limite: number, off
     `select * from evaluaciones where $1::timestamptz is null or created_at >= $1 order by created_at asc, id limit $2 offset $3`,
     [desde, limite, offset]
   );
+  return rows.map(evaluacion);
+}
+
+/** Entrada A: resultados de un ID de ficha de Zoho, del más reciente al más antiguo. */
+export async function resultadosPorIdZoho(id: string) {
+  const rows = await query(`select * from evaluaciones where id_zoho = $1 order by created_at desc`, [id]);
   return rows.map(evaluacion);
 }
 
