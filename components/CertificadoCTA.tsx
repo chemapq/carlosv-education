@@ -6,17 +6,17 @@ import { useI18n } from "@/lib/i18n";
 /**
  * CTA de pago del certificado (9,90 €) vía Stripe Checkout.
  * El checkout lleva `allow_promotion_codes`, así que un código del 100%
- * cubre el importe. Si Stripe no está configurado, el botón informa y queda
- * deshabilitado (no rompe el flujo gratuito).
+ * cubre el importe. Sin pasarela configurada (o si falla) se pide por WhatsApp
+ * al equipo de Carlos V, igual que la reserva de cursos.
  */
+const WHATSAPP = "34639282140";
+
 export function CertificadoCTA({ email, name }: { email?: string; name?: string }) {
   const { t, lang } = useI18n();
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const go = async () => {
     setLoading(true);
-    setError(null);
     try {
       const res = await fetch("/api/checkout", {
         method: "POST",
@@ -28,11 +28,9 @@ export function CertificadoCTA({ email, name }: { email?: string; name?: string 
         window.location.href = data.url; // → Stripe Checkout (con campo de código)
         return;
       }
-      setError(data.configured === false ? "stripe_off" : data.error || "error");
-    } catch {
-      setError("error");
-    }
-    setLoading(false);
+    } catch {}
+    const msg = encodeURIComponent("Hola, quiero obtener el certificado de nivel MCER de Carlos V Education (9,90 €).");
+    window.location.href = `https://wa.me/${WHATSAPP}?text=${msg}`;
   };
 
   return (
@@ -57,13 +55,6 @@ export function CertificadoCTA({ email, name }: { email?: string; name?: string 
       <p className="mt-3 flex items-center gap-1.5 text-xs text-ink-soft">
         <span>🏷️</span> {t("pay.code")}
       </p>
-
-      {error === "stripe_off" && (
-        <p className="mt-2 text-xs text-ink-soft">⚙️ Stripe no configurado (define STRIPE_SECRET_KEY).</p>
-      )}
-      {error && error !== "stripe_off" && (
-        <p className="mt-2 text-xs text-brand">⚠️ {error}</p>
-      )}
     </div>
   );
 }
