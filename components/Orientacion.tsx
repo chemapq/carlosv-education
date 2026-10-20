@@ -4,32 +4,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/useAuth";
-import { tr } from "@/lib/adaptiveI18n";
 import { BCP47, useSTT, useTTS } from "@/lib/speech";
-import { buildRoute, type GoalTag } from "@/lib/routes";
 import { recommendCourse, getCourse, type Cefr as CefrCurso } from "@/lib/courses";
 import type { Cefr } from "@/lib/questions";
-import { et, pasosPara, moverNivel, duracion, SEDE_DE, OBJ_CON_PERFIL, type Paso, type Respuestas } from "@/lib/entrevista";
-import { DiagnosticoProfesional } from "@/components/DiagnosticoProfesional";
+import { et, PASOS, PERFILES, NECESIDADES, moverNivel, duracion, SEDE_DE, type Paso, type Respuestas } from "@/lib/entrevista";
 
-const OBJETIVOS: { id: string; icon: string }[] = [
-  { id: "turista", icon: "🧳" },
-  { id: "vivir_trabajar", icon: "🏙️" },
-  { id: "negocios", icon: "💼" },
-  { id: "nacionalidad", icon: "🛂" },
-  { id: "pce", icon: "🎓" },
-  { id: "cert_prof", icon: "📜" },
-  { id: "cultura", icon: "🎭" },
-];
-const GOAL_TAGS: Record<string, GoalTag[]> = {
-  turista: ["tourism"],
-  cultura: ["tourism"],
-  vivir_trabajar: ["work", "visa"],
-  negocios: ["business"],
-  nacionalidad: ["visa"],
-  pce: ["study"],
-  cert_prof: ["study", "work"],
-};
+const ICONO_PERFIL: Record<(typeof PERFILES)[number], string> = { estudiante: "🎒", profesional: "💼", universitario: "🎓", senior: "🌿", erasmus: "🇪🇺" };
+const ICONO_NECESIDAD: Record<(typeof NECESIDADES)[number], string> = { mejorar: "🗣️", cert_prof: "📜", nacionalidad: "🛂", pce: "🏛️" };
 const WHATSAPP = "34639282140";
 const VELOCIDAD = { normal: 0.88, lenta: 0.7 };
 const NIVELES: Cefr[] = ["A1", "A2", "B1", "B2", "C1", "C2"];
@@ -39,9 +20,9 @@ type Etapa = "intro" | "entrevista" | "resumen" | "plan";
 type STT = ReturnType<typeof useSTT>;
 
 /**
- * Orientación como una entrevista de asesoría: se presenta, pregunta de una en una
- * (en el idioma del alumno, con voz lenta y sin prisa), resume para confirmar y
- * cierra con un plan y un siguiente paso. El guion es fijo (lib/entrevista).
+ * Orientación como una entrevista de asesoría para recomendar el curso: se presenta,
+ * pregunta de una en una (en el idioma del alumno, con voz lenta y sin prisa), resume
+ * para confirmar y cierra con el curso y la reserva. El guion es fijo (lib/entrevista).
  */
 export function Orientacion({ embedded = false }: { embedded?: boolean }) {
   const { lang, dir } = useI18n();
@@ -66,7 +47,7 @@ export function Orientacion({ embedded = false }: { embedded?: boolean }) {
     void Promise.resolve().then(() => setNivelTest(l));
   }, [user]);
 
-  const pasos = pasosPara(r);
+  const pasos: readonly Paso[] = PASOS;
   const paso: Paso | undefined = pasos[i];
 
   const pregunta = useMemo(() => {
@@ -105,9 +86,8 @@ export function Orientacion({ embedded = false }: { embedded?: boolean }) {
     setR(nr);
     setTexto("");
     base.current = "";
-    const ps = pasosPara(nr);
-    const idx = ps.indexOf(paso!);
-    if (idx + 1 < ps.length) setI(idx + 1);
+    const idx = pasos.indexOf(paso!);
+    if (idx + 1 < pasos.length) setI(idx + 1);
     else setEtapa("resumen");
   }
 
@@ -137,12 +117,12 @@ export function Orientacion({ embedded = false }: { embedded?: boolean }) {
       fetch("/api/profile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ profile: { objective: r.goal, orientacion } }),
+        body: JSON.stringify({ profile: { objective: r.goal, perfil: r.perfil, orientacion } }),
       }).catch(() => {});
   }, [etapa]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const nivel: Cefr | null = r.level ?? nivelTest;
-  const libre = paso === "work" || paso === "more";
+  const libre = paso === "more";
 
   return (
     <div dir={dir} className={embedded ? "" : "card p-6 sm:p-9"}>
@@ -191,12 +171,25 @@ export function Orientacion({ embedded = false }: { embedded?: boolean }) {
           )}
 
           <div className="mt-5">
+            {paso === "perfil" && (
+              <>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {PERFILES.map((id) => (
+                    <Opcion key={id} activa={r.perfil === id} onClick={() => guardar({ perfil: id })}>
+                      <span className="text-xl">{ICONO_PERFIL[id]}</span> {et(il, `p_${id}`)}
+                    </Opcion>
+                  ))}
+                </div>
+                <Navegacion il={il} atras={atras} />
+              </>
+            )}
+
             {paso === "goal" && (
               <>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {OBJETIVOS.map((o) => (
-                    <Opcion key={o.id} activa={r.goal === o.id} onClick={() => setR({ ...r, goal: o.id })}>
-                      <span className="text-xl">{o.icon}</span> {tr(il, `obj_${o.id}`)}
+                  {NECESIDADES.map((id) => (
+                    <Opcion key={id} activa={r.goal === id} onClick={() => setR({ ...r, goal: id })}>
+                      <span className="text-xl">{ICONO_NECESIDAD[id]}</span> {et(il, `g_${id}`)}
                     </Opcion>
                   ))}
                 </div>
@@ -273,8 +266,8 @@ export function Orientacion({ embedded = false }: { embedded?: boolean }) {
         <div>
           <Burbuja>{et(il, "summary_intro")}</Burbuja>
           <dl className="mt-4 divide-y divide-[var(--color-line)] rounded-2xl border border-[var(--color-line)] bg-white">
-            <Fila k={et(il, "lbl_goal")} v={r.goal ? tr(il, `obj_${r.goal}`) + (r.goalMore ? ` · ${r.goalMore}` : "") : ""} />
-            {r.work ? <Fila k={et(il, "lbl_work")} v={r.work} /> : null}
+            <Fila k={et(il, "lbl_perfil")} v={r.perfil ? et(il, `p_${r.perfil}`) : ""} />
+            <Fila k={et(il, "lbl_goal")} v={r.goal ? et(il, `g_${r.goal}`) + (r.goalMore ? ` · ${r.goalMore}` : "") : ""} />
             <Fila k={et(il, "lbl_when")} v={r.when ? et(il, `a_when_${r.when}`) : ""} />
             <Fila k={et(il, "lbl_length")} v={r.length ? et(il, `a_len_${r.length}`) : ""} />
             <Fila k={et(il, "lbl_level")} v={nivel ? `${nivel}${r.levelFromTest ? "" : ` (${et(il, "estimated")})`}` : ""} />
@@ -323,17 +316,23 @@ function Plan({
   practicar: () => void;
   repetir: () => void;
 }) {
+  const { t } = useI18n();
   const nivelCurso = (nivel === "C2" ? "C1" : nivel ?? "A1") as CefrCurso;
   const { sub, weeks } = duracion(r.length);
   const reco = recommendCourse({ level: nivelCurso, objective: r.goal!, sub, weeksIfShort: weeks });
   const curso = getCourse(reco.courseId);
-  const ruta = buildRoute({ goals: GOAL_TAGS[r.goal!] ?? [], text: [r.work, r.goalMore, r.more].filter(Boolean).join(" "), level: nivel ?? undefined, lang });
   const qs = new URLSearchParams({ objetivo: r.goal!, sub, semanas: String(weeks), sede: SEDE_DE[r.place ?? "unknown"], ...(nivel ? { nivel } : {}) });
+  // Por qué este curso: el mismo texto que /recomendacion, con nivel, curso y semanas.
+  const razon = t(reco.reasonKey)
+    .replace("{level}", reco.level)
+    .replace("{toLevel}", reco.toLevel ?? "")
+    .replace("{course}", reco.courseName)
+    .replace("{weeks}", String(reco.weeks ?? ""))
+    .replace("{ww}", reco.weeks ? t(reco.weeks === 1 ? "common.week" : "common.weeks") : "");
 
   return (
     <div>
       <h3 className="display-lg">{et(lang, "plan_title")}</h3>
-      {ruta.headline && <p className="mt-2 text-ink-soft">{ruta.headline}</p>}
 
       <div className="mt-5 rounded-2xl border-2 border-brand bg-white p-5">
         <p className="text-[11px] font-semibold uppercase tracking-wider text-brand">{et(lang, "plan_course")}</p>
@@ -344,6 +343,7 @@ function Plan({
             {reco.toLevel ? ` → ${reco.toLevel}` : ""}
           </p>
         )}
+        {razon && <p className="mt-3 text-sm text-ink">{razon}</p>}
         <div className="mt-4 flex flex-wrap gap-3">
           <Link href={`/recomendacion?${qs}`} className="btn btn-primary">
             {et(lang, "plan_book")} →
@@ -363,20 +363,6 @@ function Plan({
         </div>
       )}
 
-      <ol className="mt-5 space-y-2.5">
-        {ruta.steps.map((s, k) => (
-          <li key={k} className="flex items-start gap-3 rounded-xl bg-[var(--color-bone)] p-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-lg">{s.icon}</div>
-            <div className="min-w-0">
-              {s.tag && <span className="chip !py-0.5 !text-[10px]">{s.tag}</span>}
-              <p className="mt-0.5 font-medium text-ink">{s.title}</p>
-              <p className="mt-0.5 text-sm text-ink-soft">{s.desc}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-
-      {OBJ_CON_PERFIL.has(r.goal!) && <DiagnosticoProfesional lang={lang} />}
 
       <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-[var(--color-line)] pt-5">
         {!practica && lang !== "es" && (

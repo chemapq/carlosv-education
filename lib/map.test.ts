@@ -5,7 +5,8 @@ import { mapActivo, extraerCV, estadoExtraccion, targetDe, brecha, borrarEnMap, 
 import { verAlumno } from "./api-v1";
 import { OCUPACIONES } from "./ocupaciones";
 import { SECTORS } from "./routes";
-import { et, pasosPara, duracion, moverNivel } from "./entrevista";
+import { et, PASOS, PERFILES, NECESIDADES, duracion, moverNivel } from "./entrevista";
+import { recommendCourse } from "./courses";
 import { LANGS } from "./i18n";
 
 usarBaseDePrueba();
@@ -87,6 +88,7 @@ globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
   await query(`insert into diagnosticos (email, ocupacion, job_id, estado, resumen) values ('eva@x.com', 'camarero', 41, 'completed', $1)`, [JSON.stringify({ ...b, habilidades: [] })]);
   const ficha = await verAlumno("eva@x.com");
   assert.equal(ficha?.diagnosticos_profesionales[0].cobertura, 50);
+  assert.ok(ficha && "perfil" in ficha, "la ficha para Zoho incluye el perfil de la Orientación");
   assert.deepEqual(ficha?.diagnosticos_profesionales[0].faltan, ["servir vino", "inglés"]);
 
   // Ocupaciones: cada una con sector conocido y etiqueta en los 13 idiomas.
@@ -96,11 +98,17 @@ globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
   }
 
   // Entrevista: guion completo en los 13 idiomas y lógica de pasos.
-  for (const k of ["intro", "q_goal", "q_work", "q_when", "q_length", "q_level_known", "q_more", "ctl_done", "ctl_listening", "plan_book", "dp_consent", "dp_cover"])
+  // La orientación es para vender el curso: perfil y necesidad, sin preguntas de empleo.
+  const claves = ["intro", "q_perfil", "q_goal", "q_when", "q_length", "q_level_known", "q_more", "ctl_done", "ctl_listening", "plan_book", "lbl_perfil", "dp_consent", "dp_cover"];
+  for (const k of [...claves, ...PERFILES.map((p) => `p_${p}`), ...NECESIDADES.map((g) => `g_${g}`)])
     for (const l of LANGS) assert.notEqual(et(l.code, k), k, `${k} en ${l.code}`);
   assert.ok(et("en", "q_level_known", { level: "B1" }).includes("B1"));
-  assert.ok(!pasosPara({ goal: "turista" }).includes("work"), "turismo no pregunta por la profesión");
-  assert.ok(pasosPara({ goal: "vivir_trabajar" }).includes("work"));
+  assert.deepEqual([...PASOS], ["perfil", "goal", "when", "length", "level", "place", "more"]);
+  // Cada necesidad lleva a un curso de Carlos V.
+  assert.equal(recommendCourse({ level: "B1", objective: "cert_prof", sub: "subir-nivel" }).courseId, "dele");
+  assert.equal(recommendCourse({ level: "A2", objective: "nacionalidad", sub: "subir-nivel" }).courseId, "ccse");
+  assert.equal(recommendCourse({ level: "A2", objective: "mejorar", sub: "unas-semanas", weeksIfShort: 2 }).courseId, "semi-intensivo");
+  assert.equal(recommendCourse({ level: "B1", objective: "pce", sub: "subir-nivel" }).courseId, "intensivo");
   assert.deepEqual(duracion("2w"), { sub: "unas-semanas", weeks: 2 });
   assert.equal(duracion("6m").sub, "subir-nivel");
   assert.equal(moverNivel("C2", 1), "C2");

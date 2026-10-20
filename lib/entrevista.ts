@@ -10,16 +10,20 @@ import type { Cefr } from "./questions";
 
 type ML = Record<Lang, string>;
 
-export const PASOS = ["goal", "work", "when", "length", "level", "place", "more"] as const;
+// La orientación sirve para vender el curso (documento «Digitalización: Test de Nivel» y briefing
+// del 30/9): primero el perfil del alumno, después qué necesita del español.
+export const PASOS = ["perfil", "goal", "when", "length", "level", "place", "more"] as const;
 export type Paso = (typeof PASOS)[number];
 
-/** Objetivos con componente laboral o académico: se pregunta a qué se dedica. */
-export const OBJ_CON_PERFIL = new Set(["vivir_trabajar", "negocios", "cert_prof", "pce"]);
+/** Perfiles del briefing del 30/9. */
+export const PERFILES = ["estudiante", "profesional", "universitario", "senior", "erasmus"] as const;
+/** Qué necesita del español; los ids son los objetivos que entiende recommendCourse. */
+export const NECESIDADES = ["mejorar", "cert_prof", "nacionalidad", "pce"] as const;
 
 export type Respuestas = {
-  goal?: string; // id de objetivo (turista, vivir_trabajar…)
+  perfil?: (typeof PERFILES)[number];
+  goal?: (typeof NECESIDADES)[number];
   goalMore?: string;
-  work?: string;
   when?: "asap" | "3m" | "later" | "unknown";
   length?: "2w" | "4w" | "3m" | "6m";
   level?: Cefr; // nivel tras confirmarlo o estimarlo en la entrevista
@@ -28,10 +32,6 @@ export type Respuestas = {
   more?: string;
 };
 
-/** Pasos que tocan a esta persona (la pregunta de perfil solo si el objetivo lo pide). */
-export function pasosPara(r: Respuestas): Paso[] {
-  return PASOS.filter((p) => p !== "work" || OBJ_CON_PERFIL.has(r.goal ?? ""));
-}
 
 const NIVELES: Cefr[] = ["A1", "A2", "B1", "B2", "C1", "C2"];
 export function moverNivel(l: Cefr, d: -1 | 0 | 1): Cefr {
@@ -86,36 +86,45 @@ const T: Record<string, ML> = {
   },
   start: { es: "Empezar la entrevista", en: "Start the interview", fr: "Commencer l'entretien", pt: "Começar a entrevista", de: "Gespräch starten", it: "Inizia il colloquio", zh: "开始面谈", ja: "面談を始める", hi: "साक्षात्कार शुरू करें", ko: "인터뷰 시작", ru: "Начать", ar: "ابدأ المقابلة", sv: "Starta samtalet" },
   q_goal: {
-    es: "Para empezar: ¿para qué quieres aprender o mejorar tu español?",
-    en: "To begin: why do you want to learn or improve your Spanish?",
-    fr: "Pour commencer : pourquoi souhaitez-vous apprendre ou améliorer votre espagnol ?",
-    pt: "Para começar: para que quer aprender ou melhorar o seu espanhol?",
-    de: "Zum Anfang: Wofür möchtest du Spanisch lernen oder verbessern?",
-    it: "Per cominciare: perché vuoi imparare o migliorare il tuo spagnolo?",
-    zh: "首先：你学习或提高西班牙语是为了什么？",
-    ja: "まず、スペイン語を学ぶ（または上達させたい）目的を教えてください。",
-    hi: "शुरुआत में बताइए: आप स्पेनिश क्यों सीखना या बेहतर करना चाहते हैं?",
-    ko: "먼저, 스페인어를 배우거나 더 잘하고 싶은 이유가 무엇인가요?",
-    ru: "Для начала: зачем вы хотите выучить или улучшить испанский?",
-    ar: "لنبدأ: لماذا تريد تعلّم الإسبانية أو تحسينها؟",
-    sv: "Till att börja med: varför vill du lära dig eller bli bättre på spanska?",
+    es: "¿Qué necesitas del español?",
+    en: "What do you need Spanish for?",
+    fr: "De quoi avez-vous besoin en espagnol ?",
+    pt: "Para que precisa do espanhol?",
+    de: "Wofür brauchst du Spanisch?",
+    it: "Per che cosa ti serve lo spagnolo?",
+    zh: "你学西班牙语主要需要什么？",
+    ja: "スペイン語で何が必要ですか？",
+    hi: "आपको स्पेनिश किस लिए चाहिए?",
+    ko: "스페인어로 무엇이 필요하신가요?",
+    ru: "Для чего вам нужен испанский?",
+    ar: "ما الذي تحتاجه من الإسبانية؟",
+    sv: "Vad behöver du spanskan till?",
   },
   q_goal_more: { es: "Si quieres, cuéntame un poco más (opcional)", en: "If you like, tell me a bit more (optional)", fr: "Si vous le souhaitez, dites-m'en un peu plus (facultatif)", pt: "Se quiser, conte-me um pouco mais (opcional)", de: "Wenn du magst, erzähl mir ein bisschen mehr (optional)", it: "Se vuoi, raccontami qualcosa in più (facoltativo)", zh: "如果愿意，可以多说一点（可选）", ja: "よろしければ、もう少し詳しく教えてください（任意）", hi: "चाहें तो थोड़ा और बताइए (वैकल्पिक)", ko: "원하시면 조금 더 이야기해 주세요 (선택)", ru: "Если хотите, расскажите чуть подробнее (необязательно)", ar: "إن أردت، أخبرني بالمزيد (اختياري)", sv: "Om du vill, berätta lite mer (valfritt)" },
-  q_work: {
-    es: "¿A qué te dedicas ahora o qué has estudiado? Si quieres trabajar en España, ¿en qué te gustaría trabajar?",
-    en: "What do you do now, or what did you study? If you want to work in Spain, what kind of job would you like?",
-    fr: "Que faites-vous actuellement, ou qu'avez-vous étudié ? Si vous voulez travailler en Espagne, dans quel métier ?",
-    pt: "O que faz atualmente ou o que estudou? Se quer trabalhar em Espanha, em que gostaria de trabalhar?",
-    de: "Was machst du gerade beruflich oder was hast du studiert? Wenn du in Spanien arbeiten möchtest: in welchem Beruf?",
-    it: "Di cosa ti occupi ora, o cosa hai studiato? Se vuoi lavorare in Spagna, che lavoro ti piacerebbe fare?",
-    zh: "你现在做什么工作，或者学的是什么专业？如果想在西班牙工作，你想做什么工作？",
-    ja: "現在のお仕事、または専攻は何ですか？スペインで働きたい場合、どんな仕事をしたいですか？",
-    hi: "आप अभी क्या काम करते हैं या आपने क्या पढ़ाई की है? अगर आप स्पेन में काम करना चाहते हैं, तो किस तरह का काम?",
-    ko: "지금 어떤 일을 하시나요, 또는 무엇을 전공하셨나요? 스페인에서 일하고 싶다면 어떤 일을 하고 싶으신가요?",
-    ru: "Чем вы сейчас занимаетесь или что изучали? Если хотите работать в Испании, то кем?",
-    ar: "ما عملك الآن أو ماذا درست؟ إذا كنت تريد العمل في إسبانيا، فما المجال الذي تودّ العمل فيه؟",
-    sv: "Vad arbetar du med nu, eller vad har du studerat? Om du vill jobba i Spanien, vad skulle du vilja arbeta med?",
+  q_perfil: {
+    es: "Para empezar: ¿cuál de estos perfiles te describe mejor?",
+    en: "To begin: which of these profiles describes you best?",
+    fr: "Pour commencer : lequel de ces profils vous correspond le mieux ?",
+    pt: "Para começar: qual destes perfis o descreve melhor?",
+    de: "Zum Anfang: Welches dieser Profile beschreibt dich am besten?",
+    it: "Per cominciare: quale di questi profili ti descrive meglio?",
+    zh: "首先：以下哪种情况最符合你？",
+    ja: "まず、次のうちどれがあなたに最も当てはまりますか？",
+    hi: "शुरुआत में: इनमें से कौन-सा प्रोफ़ाइल आपसे सबसे ज़्यादा मेल खाता है?",
+    ko: "먼저, 다음 중 어떤 경우에 가장 가까우신가요?",
+    ru: "Для начала: какой из этих вариантов вам ближе всего?",
+    ar: "لنبدأ: أيّ هذه الفئات تصفك أفضل؟",
+    sv: "Till att börja med: vilken av de här profilerna passar dig bäst?",
   },
+  p_estudiante: { es: "Estudiante de colegio o instituto", en: "School student", fr: "Élève (collège ou lycée)", pt: "Estudante do ensino básico ou secundário", de: "Schüler/in", it: "Studente delle scuole", zh: "中小学生", ja: "中学生・高校生", hi: "स्कूल का छात्र", ko: "중고등학생", ru: "Школьник", ar: "طالب مدرسة", sv: "Skolelev" },
+  p_profesional: { es: "Profesional", en: "Working professional", fr: "Professionnel(le)", pt: "Profissional", de: "Berufstätig", it: "Professionista", zh: "在职人士", ja: "社会人", hi: "कामकाजी पेशेवर", ko: "직장인", ru: "Работающий специалист", ar: "مهني", sv: "Yrkesverksam" },
+  p_universitario: { es: "Universitario", en: "University student", fr: "Étudiant(e) à l'université", pt: "Universitário", de: "Student/in", it: "Universitario", zh: "大学生", ja: "大学生", hi: "विश्वविद्यालय छात्र", ko: "대학생", ru: "Студент вуза", ar: "طالب جامعي", sv: "Universitetsstudent" },
+  p_senior: { es: "Senior (más de 55 años)", en: "Senior (over 55)", fr: "Senior (plus de 55 ans)", pt: "Sénior (mais de 55 anos)", de: "Senior (über 55)", it: "Senior (oltre i 55 anni)", zh: "长者（55 岁以上）", ja: "シニア（55歳以上）", hi: "वरिष्ठ (55 वर्ष से अधिक)", ko: "시니어 (55세 이상)", ru: "Старше 55 лет", ar: "كبار السن (أكثر من 55 عامًا)", sv: "Senior (över 55)" },
+  p_erasmus: { es: "Erasmus o intercambio", en: "Erasmus or exchange student", fr: "Erasmus ou échange", pt: "Erasmus ou intercâmbio", de: "Erasmus oder Austausch", it: "Erasmus o scambio", zh: "伊拉斯谟或交换生", ja: "エラスムス・交換留学", hi: "इरास्मस या एक्सचेंज छात्र", ko: "에라스무스·교환학생", ru: "Erasmus или обмен", ar: "إيراسموس أو تبادل طلابي", sv: "Erasmus eller utbyte" },
+  g_mejorar: { es: "Aprender o mejorar mi español", en: "Learn or improve my Spanish", fr: "Apprendre ou améliorer mon espagnol", pt: "Aprender ou melhorar o meu espanhol", de: "Spanisch lernen oder verbessern", it: "Imparare o migliorare il mio spagnolo", zh: "学习或提高西班牙语", ja: "スペイン語を学ぶ・上達させる", hi: "स्पेनिश सीखना या सुधारना", ko: "스페인어 배우기·실력 향상", ru: "Выучить или улучшить испанский", ar: "تعلّم الإسبانية أو تحسينها", sv: "Lära mig eller förbättra min spanska" },
+  g_cert_prof: { es: "Preparar el DELE o el SIELE", en: "Prepare for the DELE or SIELE exam", fr: "Préparer le DELE ou le SIELE", pt: "Preparar o DELE ou o SIELE", de: "Auf DELE oder SIELE vorbereiten", it: "Preparare il DELE o il SIELE", zh: "备考 DELE 或 SIELE", ja: "DELE・SIELE の対策", hi: "DELE या SIELE की तैयारी", ko: "DELE·SIELE 시험 준비", ru: "Подготовиться к DELE или SIELE", ar: "التحضير لامتحان DELE أو SIELE", sv: "Förbereda DELE eller SIELE" },
+  g_nacionalidad: { es: "La nacionalidad española (CCSE)", en: "Spanish nationality (CCSE)", fr: "La nationalité espagnole (CCSE)", pt: "A nacionalidade espanhola (CCSE)", de: "Spanische Staatsbürgerschaft (CCSE)", it: "La cittadinanza spagnola (CCSE)", zh: "申请西班牙国籍（CCSE）", ja: "スペイン国籍の取得（CCSE）", hi: "स्पेनिश नागरिकता (CCSE)", ko: "스페인 국적 취득 (CCSE)", ru: "Гражданство Испании (CCSE)", ar: "الجنسية الإسبانية (CCSE)", sv: "Spanskt medborgarskap (CCSE)" },
+  g_pce: { es: "Entrar en una universidad española (PCE)", en: "Get into a Spanish university (PCE)", fr: "Entrer dans une université espagnole (PCE)", pt: "Entrar numa universidade espanhola (PCE)", de: "An eine spanische Uni (PCE)", it: "Entrare in un'università spagnola (PCE)", zh: "进入西班牙大学（PCE）", ja: "スペインの大学に入学（PCE）", hi: "स्पेनिश विश्वविद्यालय में प्रवेश (PCE)", ko: "스페인 대학 입학 (PCE)", ru: "Поступить в испанский вуз (PCE)", ar: "الالتحاق بجامعة إسبانية (PCE)", sv: "Komma in på ett spanskt universitet (PCE)" },
   q_when: { es: "¿Cuándo te gustaría empezar?", en: "When would you like to start?", fr: "Quand aimeriez-vous commencer ?", pt: "Quando gostaria de começar?", de: "Wann möchtest du anfangen?", it: "Quando ti piacerebbe iniziare?", zh: "你希望什么时候开始？", ja: "いつ頃から始めたいですか？", hi: "आप कब शुरू करना चाहेंगे?", ko: "언제 시작하고 싶으신가요?", ru: "Когда вы хотели бы начать?", ar: "متى تودّ أن تبدأ؟", sv: "När skulle du vilja börja?" },
   a_when_asap: { es: "Lo antes posible", en: "As soon as possible", fr: "Dès que possible", pt: "O mais cedo possível", de: "So bald wie möglich", it: "Il prima possibile", zh: "越快越好", ja: "できるだけ早く", hi: "जितनी जल्दी हो सके", ko: "가능한 한 빨리", ru: "Как можно скорее", ar: "في أقرب وقت ممكن", sv: "Så snart som möjligt" },
   a_when_3m: { es: "En los próximos 3 meses", en: "In the next 3 months", fr: "Dans les 3 prochains mois", pt: "Nos próximos 3 meses", de: "In den nächsten 3 Monaten", it: "Nei prossimi 3 mesi", zh: "未来 3 个月内", ja: "3か月以内", hi: "अगले 3 महीनों में", ko: "3개월 이내", ru: "В ближайшие 3 месяца", ar: "خلال الأشهر الثلاثة القادمة", sv: "Inom 3 månader" },
@@ -170,8 +179,8 @@ const T: Record<string, ML> = {
   confirm_q: { es: "¿Es correcto?", en: "Is that right?", fr: "Est-ce correct ?", pt: "Está correto?", de: "Stimmt das?", it: "È corretto?", zh: "对吗？", ja: "これでよろしいですか？", hi: "क्या यह सही है?", ko: "맞나요?", ru: "Всё верно?", ar: "هل هذا صحيح؟", sv: "Stämmer det?" },
   yes_ok: { es: "Sí, es correcto", en: "Yes, that's right", fr: "Oui, c'est correct", pt: "Sim, está correto", de: "Ja, stimmt", it: "Sì, è corretto", zh: "是的，没错", ja: "はい、大丈夫です", hi: "हाँ, सही है", ko: "네, 맞아요", ru: "Да, верно", ar: "نعم، صحيح", sv: "Ja, det stämmer" },
   change: { es: "Quiero cambiar algo", en: "I want to change something", fr: "Je veux modifier quelque chose", pt: "Quero mudar algo", de: "Ich möchte etwas ändern", it: "Voglio cambiare qualcosa", zh: "我想修改", ja: "修正したい点があります", hi: "मैं कुछ बदलना चाहता/चाहती हूँ", ko: "바꾸고 싶은 게 있어요", ru: "Хочу кое-что изменить", ar: "أريد تغيير شيء", sv: "Jag vill ändra något" },
-  lbl_goal: { es: "Objetivo", en: "Goal", fr: "Objectif", pt: "Objetivo", de: "Ziel", it: "Obiettivo", zh: "目标", ja: "目的", hi: "लक्ष्य", ko: "목표", ru: "Цель", ar: "الهدف", sv: "Mål" },
-  lbl_work: { es: "Profesión o estudios", en: "Job or studies", fr: "Profession ou études", pt: "Profissão ou estudos", de: "Beruf oder Studium", it: "Professione o studi", zh: "职业或专业", ja: "職業・専攻", hi: "पेशा या पढ़ाई", ko: "직업 또는 전공", ru: "Профессия или учёба", ar: "المهنة أو الدراسة", sv: "Yrke eller studier" },
+  lbl_goal: { es: "Necesita", en: "Needs", fr: "Besoin", pt: "Precisa de", de: "Braucht", it: "Esigenza", zh: "需求", ja: "目的", hi: "ज़रूरत", ko: "필요", ru: "Цель", ar: "الحاجة", sv: "Behov" },
+  lbl_perfil: { es: "Perfil", en: "Profile", fr: "Profil", pt: "Perfil", de: "Profil", it: "Profilo", zh: "情况", ja: "プロフィール", hi: "प्रोफ़ाइल", ko: "프로필", ru: "Профиль", ar: "الفئة", sv: "Profil" },
   lbl_when: { es: "Cuándo", en: "When", fr: "Quand", pt: "Quando", de: "Wann", it: "Quando", zh: "开始时间", ja: "開始時期", hi: "कब", ko: "시작 시기", ru: "Когда", ar: "متى", sv: "När" },
   lbl_length: { es: "Duración", en: "Length", fr: "Durée", pt: "Duração", de: "Dauer", it: "Durata", zh: "时长", ja: "期間", hi: "अवधि", ko: "기간", ru: "Срок", ar: "المدة", sv: "Längd" },
   lbl_level: { es: "Nivel de español", en: "Spanish level", fr: "Niveau d'espagnol", pt: "Nível de espanhol", de: "Spanischniveau", it: "Livello di spagnolo", zh: "西班牙语水平", ja: "スペイン語レベル", hi: "स्पेनिश स्तर", ko: "스페인어 레벨", ru: "Уровень испанского", ar: "مستوى الإسبانية", sv: "Spanskanivå" },
