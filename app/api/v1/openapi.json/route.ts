@@ -54,6 +54,23 @@ const Diagnostico = {
   },
 };
 
+const Pago = {
+  type: "object",
+  properties: {
+    id: { type: "string", description: "ID del pedido en PayPal" },
+    pasarela: { type: "string", example: "paypal" },
+    producto: { type: "string", enum: ["certificado_nivel", "reserva_curso"] },
+    estado: { type: "string", example: "pagado" },
+    importe: { type: "number", example: 9.9 },
+    moneda: { type: "string", example: "EUR" },
+    id_zoho: { type: ["string", "null"] },
+    email: { type: ["string", "null"], description: "Se borra a los 30 días si no tiene cuenta" },
+    detalle: { type: "object", description: "Reserva: curso, sede, semanas, inicio, matricula" },
+    creado: { type: "string", format: "date-time" },
+    pagado: { type: "string", format: "date-time" },
+  },
+};
+
 const lista = (item: object) => ({
   type: "object",
   properties: { datos: { type: "array", items: item }, pagina: { type: "integer" }, limite: { type: "integer" }, hay_mas: { type: "boolean" } },
@@ -132,6 +149,14 @@ const SPEC = {
           "404": { description: "Ese ID aún no ha hecho el test" },
           ...r401,
         },
+      },
+    },
+    "/pagos": {
+      get: {
+        summary: "Pagos cobrados (PayPal), en orden de cobro, para marcar al alumno como pagado",
+        description: "La referencia es el ID de Zoho si el alumno llegó con el enlace (?id=), o su email si vino por la web. Solo aparecen pagos capturados con el importe comprobado.",
+        parameters: [...paginado, { name: "ref", in: "query", schema: { type: "string" }, description: "Solo los de este ID de Zoho o email" }],
+        responses: { "200": { description: "OK", content: { "application/json": { schema: lista(Pago) } } }, ...r401 },
       },
     },
     "/evaluaciones": {

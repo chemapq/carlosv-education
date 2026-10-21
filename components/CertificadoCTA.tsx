@@ -4,9 +4,8 @@ import { useState } from "react";
 import { useI18n } from "@/lib/i18n";
 
 /**
- * CTA de pago del certificado (9,90 €) vía Stripe Checkout.
- * El checkout lleva `allow_promotion_codes`, así que un código del 100%
- * cubre el importe. Sin pasarela configurada (o si falla) se pide por WhatsApp
+ * CTA de pago del certificado (9,90 €): PayPal (o Stripe) según lo configurado en el
+ * servidor, con el ID de Zoho como referencia si vino del enlace. Sin pasarela (o si falla) se pide por WhatsApp
  * al equipo de Carlos V, igual que la reserva de cursos.
  */
 const WHATSAPP = "34639282140";
@@ -21,11 +20,11 @@ export function CertificadoCTA({ email, name }: { email?: string; name?: string 
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ origin: window.location.origin, lang, email, name }),
+        body: JSON.stringify({ origin: window.location.origin, lang, email, name, idZoho: localStorage.getItem("cve_zoho_id") }),
       });
       const data = await res.json();
       if (data.url) {
-        window.location.href = data.url; // → Stripe Checkout (con campo de código)
+        window.location.href = data.url; // → pasarela
         return;
       }
     } catch {}
@@ -52,9 +51,6 @@ export function CertificadoCTA({ email, name }: { email?: string; name?: string 
         {loading ? `… ${t("pay.loading")}` : t("pay.cta")}
       </button>
 
-      <p className="mt-3 flex items-center gap-1.5 text-xs text-ink-soft">
-        <span>🏷️</span> {t("pay.code")}
-      </p>
     </div>
   );
 }

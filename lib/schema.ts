@@ -112,4 +112,23 @@ create index if not exists evaluaciones_zoho_idx on evaluaciones (id_zoho);
 alter table adaptive_runs add column if not exists id_zoho text;
 alter table leads add column if not exists from_agency boolean;
 alter table leads add column if not exists group_reason text;
+
+-- Pagos (PayPal, 21/10). Referencia del alumno: ID de Zoho o, si vino por la web, su email.
+-- estado: creado (pedido abierto en PayPal) | pagado (capturado, importe comprobado) | error
+create table if not exists pagos (
+  id         text primary key,                -- ID del pedido en la pasarela
+  pasarela   text not null,
+  producto   text not null,                   -- certificado_nivel | reserva_curso
+  id_zoho    text,
+  email      text,
+  importe    numeric(10,2) not null,          -- EUR
+  estado     text not null default 'creado',
+  captura_id text,
+  detalle    jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  pagado_at  timestamptz
+);
+create index if not exists pagos_zoho_idx on pagos (id_zoho);
+create index if not exists pagos_email_idx on pagos (email);
 `;

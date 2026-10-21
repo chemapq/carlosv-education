@@ -18,7 +18,11 @@ export async function purgarDatosPersonales(dias = retencionDias()) {
     `update adaptive_runs set email = null where email is not null and created_at < now() - $1::interval and ${sinCuenta} returning id`,
     [limite]
   );
-  return { leads: leads.length, evaluaciones: evaluaciones.length, intentos: intentos.length };
+  const pagos = await query(
+    `update pagos set email = null where email is not null and created_at < now() - $1::interval and ${sinCuenta} returning id`,
+    [limite]
+  );
+  return { leads: leads.length, evaluaciones: evaluaciones.length, intentos: intentos.length, pagos: pagos.length };
 }
 
 let programada = false;

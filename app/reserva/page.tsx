@@ -85,14 +85,15 @@ export default function ReservaPage() {
           lang,
           origin: typeof window !== "undefined" ? window.location.origin : undefined,
           alojamiento,
+          idZoho: localStorage.getItem("cve_zoho_id"),
         }),
       });
       const d = await res.json();
       if (d.url) {
-        window.location.href = d.url; // Stripe Checkout
+        window.location.href = d.url; // pasarela (PayPal o Stripe)
         return;
       }
-      // Sin URL de Stripe (no configurado o error de pasarela) → cerrar por asesor
+      // Sin URL de pago (sin pasarela o error) → cerrar por asesor
       const msg = encodeURIComponent(
         `Hola, quiero reservar el ${r.courseName} en ${sede.name}${start ? `, inicio ${dfmt(start)}` : ""}${r.weeks ? `, ${r.weeks} semanas` : ""}${alojamiento ? " + alojamiento" : ""}.`
       );

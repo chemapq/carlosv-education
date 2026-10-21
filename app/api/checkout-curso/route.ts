@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getCourse, cityOfSede, weeklyCoursePrice, packagePrice, MATRICULA, SEDES } from "@/lib/courses";
 import { currentUser } from "@/lib/auth";
-import { esComercial } from "@/lib/db";
+import { esComercial, idZohoValido } from "@/lib/db";
+import { paypalConfigurado, crearPedido } from "@/lib/paypal";
 
 export const runtime = "nodejs";
 
@@ -17,6 +18,7 @@ type Body = {
   name?: string;
   lang?: string;
   origin?: string;
+  idZoho?: string;
 };
 
 /**
@@ -53,6 +55,27 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "price_unavailable" }, { status: 400 });
   }
   const courseFee = total - MATRICULA;
+
+  if (paypalConfigurado()) {
+    const durLabel = course.pricing.model === "weekly" ? ` · ${weeks} semana(s)` : "";
+    try {
+      const { url, id } = await crearPedido({
+        producto: "reserva_curso",
+        importe: total,
+        descripcion: `${course.name}${durLabel} · ${sede.name} (incluye matrícula)`,
+        idZoho: idZohoValido(b.idZoho) ? b.idZoho : null,
+        email: email || null,
+        detalle: { curso: course.id, sede: sede.name, semanas: weeks, inicio: b.startDate ?? null, matricula: MATRICULA },
+        lang: b.lang,
+        origin: process.env.URL_PUBLICA || req.headers.get("origin") || "http://localhost:3018",
+        cancelar: "/reserva?pago=cancel",
+      });
+      return NextResponse.json({ configured: true, url, id, total });
+    } catch (e) {
+      console.error("[paypal]", String(e));
+      return NextResponse.json({ configured: true, error: "pasarela" }, { status: 502 });
+    }
+  }
 
   if (!key) {
     // Sin Stripe configurado: el front ofrece vía alternativa (asesor/WhatsApp)
