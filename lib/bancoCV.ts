@@ -94,14 +94,14 @@ const GRAMATICA: Fuente[] = [
   { id: 5050, level: "C1", skill: "gramatica", instr: "Reescribe con la locución «a tenor de»", context: "«Según lo que establece la ley actual, la medida no es aplicable.»", prompt: "→ A ____ de lo dispuesto en la ley, la medida no es aplicable.", accept: ["tenor"] },
   // ---- C2 ----
   { id: 5051, level: "C2", skill: "gramatica", instr: T, prompt: "Se mostró tan arrogante que terminó por encender los ánimos de los presentes; su actitud fue del todo ____.", ok: "contumaz", mal: ["nimia", "extemporánea", "inoportuna"] },
-  { id: 5052, level: "C2", skill: "gramatica", instr: H, prompt: "A pesar de sus esfuerzos por disimularlo, la culpabilidad se le notaba a ____ de legua.", accept: ["una"] },
+  { id: 5052, level: "C2", skill: "gramatica", instr: H, prompt: "A pesar de sus esfuerzos por disimularlo, la culpabilidad se le notaba a la ____.", accept: ["legua"] }, // la hoja daba alternativas dudosas para «a ____ de legua»: se usa la locución «a la legua»
   { id: 5053, level: "C2", skill: "gramatica", instr: T, prompt: "Hizo el trabajo con tanta celeridad que apenas le dio tiempo a reparar en los matices, de lo cual se deduce que obró de forma ____.", ok: "somera", mal: ["sesgada", "irrestricta", "pasmosa"] },
   { id: 5054, level: "C2", skill: "gramatica", instr: H, prompt: "Llegaron a un acuerdo mutuo que puso fin al litigio, mas no sin que antes saltaran chispas en la negociación, bien que a la ____ las aguas volvieran a su cauce.", accept: ["postre"] },
   { id: 5055, level: "C2", skill: "gramatica", instr: T, prompt: "Sus declaraciones, lejos de amainar la tempestad, no hicieron sino echar más leña al fuego, de suerte que el conflicto cobró tintes ____.", ok: "inusitados", mal: ["baladíes", "fútiles", "inocuos"] },
   { id: 5056, level: "C2", skill: "gramatica", instr: "Transforma con la locución «si bien»", context: "«Aunque es verdad que la propuesta es arriesgada, no deja de ser interesante.»", prompt: "→ Si ____ cierto que la propuesta entraña riesgos, resulta interesante.", accept: ["bien es", "bien sea"] },
   { id: 5057, level: "C2", skill: "gramatica", instr: "Corrige el error de concordancia y escribe la frase", prompt: "«Le informó de que a la reunión asistirán el director junto con sus asesores.»", accept: ["Le informó de que a la reunión asistirá el director junto con sus asesores"] },
   { id: 5058, level: "C2", skill: "gramatica", instr: H, prompt: "No se le puede pedir más; ha demostrado una dedicación a prueba de ____ durante todo el proyecto.", accept: ["bomba"] },
-  { id: 5059, level: "C2", skill: "gramatica", instr: T, prompt: "No se puede dar por sentado que las negociaciones prosperen; todo depende de que la otra parte no se mantenga en sus ____.", ok: "trece", mal: ["cabales", "treceas", "casillas"] },
+  { id: 5059, level: "C2", skill: "gramatica", instr: T, prompt: "No se puede dar por sentado que las negociaciones prosperen; todo depende de que la otra parte no se mantenga en sus ____.", ok: "trece", mal: ["cabales", "trancas", "casillas"] }, // «treceas» no existe
   { id: 5060, level: "C2", skill: "gramatica", instr: "Escribe la forma reducida con participio", context: "«Cuando se hubieron analizado todas las propuestas, el tribunal emitió su fallo.»", prompt: "→ ____ todas las propuestas, el tribunal emitió su fallo.", accept: ["Analizadas"] },
 ];
 
@@ -123,14 +123,15 @@ const LECTURA: Fuente[] = [
   { id: 5109, level: "C2", skill: "lectora", instr: L, text: LECTURA_C, prompt: "Según el fragmento, ¿qué es indispensable para salvar estas lenguas?", ok: "Implementar políticas lingüísticas rigurosas y compromiso institucional.", mal: ["Promover el aislamiento cultural de las comunidades hablantes.", "Sustituir los sistemas de enseñanza tradicionales por plataformas digitales.", "Limitar el uso de lenguas mayoritarias en los medios de comunicación."] },
 ];
 
-// Audios: A1-A2 y C1-C2 grabados por Carlos V (public/audio/cv/). El de B1-B2 aún no está: se lee el guion con la voz del navegador.
+// Audios (public/audio/cv/): A1-A2 y C1-C2 grabados por Carlos V; B1-B2 generado por Awakelab con su guion (voz
+// es-ES «Pablo» de Windows, 23/10) porque no llegó. Con src null el guion se leería con la voz del navegador.
 const AUDIO_A: Audio = {
   src: "/audio/cv/a1-a2.mp3",
   rate: 0.85,
   guion: "¡Hola! Me llamo Carlos y vivo en Valencia, una ciudad hermosa en la costa de España. De lunes a viernes me levanto a las siete de la mañana. Primero, tomo un café con leche y tostadas para desayunar. A las ocho y media salgo de casa y voy al trabajo en autobús. Trabajo en una librería pequeña en el centro de la ciudad. Me encanta mi trabajo porque me gusta mucho leer y hablar con los clientes. Por las tardes, después de trabajar, salgo a caminar por el parque o voy al supermercado a comprar comida. Los fines de semana son diferentes. Los sábados me gusta ir a la playa con mis amigos y comer una buena paella. ¿Y tú? ¿Qué haces los fines de semana?",
 };
 const AUDIO_B: Audio = {
-  src: null,
+  src: "/audio/cv/b1-b2.wav",
   rate: 1,
   guion: "Hoy en día, el trabajo remoto se ha convertido en una opción cada vez más común para millones de personas. Sin embargo, trabajar desde casa no siempre es tan sencillo como parece. Por un lado, ofrece una enorme flexibilidad: nos permite ahorrar tiempo en desplazamientos, pasar más tiempo con la familia y gestionar nuestro propio horario. Pero, por otro lado, exige una gran autodisciplina. Muchos trabajadores confiesan que les cuesta establecer límites claros entre su vida laboral y su vida personal, lo que a menudo provoca estrés y agotamiento. Los expertos recomiendan crear una rutina diaria muy estructurada. Es fundamental habilitar un espacio de trabajo específico dentro del hogar y, sobre todo, aprender a desconectar los dispositivos electrónicos al finalizar la jornada. Al fin y al cabo, el equilibrio entre el rendimiento profesional y el bienestar personal es la clave del éxito en esta modalidad.",
 };
@@ -189,7 +190,7 @@ export const TAREAS_ESCRITAS: Record<Tramo, TareaEscrita[]> = {
   ],
 };
 
-export type TareaOral = { id: string; level: Cefr; titulo: string; consigna: string; puntos?: string[] };
+export type TareaOral = { id: string; level: Cefr; titulo: string; consigna: string; puntos?: string[]; imagenes?: { src: string; alt: string; nombre: string }[] };
 // Grabación de 1 a 3 minutos, sin preparación. El test no trae tarea C2: se usa la de C1.
 export const TAREAS_ORALES: Record<Tramo, TareaOral[]> = {
   A: [
@@ -197,7 +198,15 @@ export const TAREAS_ORALES: Record<Tramo, TareaOral[]> = {
     { id: "O-A-2", level: "A1", titulo: "Preséntate", consigna: "Preséntate brevemente: tu nombre, nacionalidad, profesión, familia y gustos personales." },
   ],
   B1: [
-    { id: "O-B1-1", level: "B1", titulo: "Describe una escena", consigna: "Piensa en un restaurante o en un mercado tradicional que conozcas y descríbelo.", puntos: ["¿Qué se ve en el lugar?", "¿Qué están haciendo las personas?", "¿Cómo van vestidas?"] },
+    {
+      id: "O-B1-1", level: "B1", titulo: "Describe una imagen", consigna: "Elige una de las dos imágenes y descríbela.",
+      puntos: ["¿Qué ves en la imagen?", "¿Qué están haciendo las personas?", "¿Cómo van vestidas?"],
+      // Imágenes generadas por Awakelab (el test pedía imágenes que no llegaron).
+      imagenes: [
+        { src: "/img/cv/restaurante.webp", nombre: "Opción A: restaurante", alt: "Un restaurante tradicional: una pareja come paella en una mesa, un camarero lleva una bandeja con bebidas y al fondo hay familias y un cocinero" },
+        { src: "/img/cv/mercado.svg", nombre: "Opción B: mercado tradicional", alt: "Un mercado tradicional: un vendedor pesa fruta, una señora mayor compra con su cesta y un niño come una manzana" },
+      ],
+    },
   ],
   B2: [
     { id: "O-B2-1", level: "B2", titulo: "Un imprevisto en un viaje", consigna: "Recuerda un viaje o una actividad en la que surgió un problema o imprevisto importante.", puntos: ["¿Qué ocurrió exactamente y dónde te encontrabas?", "¿Cómo reaccionaste y qué hiciste para resolver la situación?", "¿Qué aprendiste de esa experiencia para el futuro?"] },

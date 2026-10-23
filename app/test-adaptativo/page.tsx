@@ -93,6 +93,9 @@ export default function TestAdaptativoPage() {
   // Consentimiento de voz e IA (datos biométricos), obligatorio para todos antes de empezar (informe 23/10, 2.4.A).
   const [consentVoz, setConsentVoz] = useState(false);
   const menor = esMenor(person.birthDate);
+  // Menor de 14 sin enlace de su colegio (p. ej. en la feria): test sin datos personales ni grabación de voz;
+  // el resultado solo se ve en pantalla. La expresión la hará con el enlace de su colegio o agencia.
+  const [anonimoMenor, setAnonimoMenor] = useState(false);
   const datosOk =
     (["name", "lastName", "phone", "country", "originCountry", "birthDate"] as const).every((k) => person[k].trim()) &&
     /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(person.email.trim()) &&
@@ -102,7 +105,7 @@ export default function TestAdaptativoPage() {
     (!llegada || !!fechaLlegada) &&
     !menor &&
     consent;
-  const anonOk = (!!user || !!idZoho || datosOk) && consentVoz;
+  const anonOk = (menor && anonimoMenor) || ((!!user || !!idZoho || datosOk) && consentVoz);
   const llegadaDatos = { arrivalPlanned: llegada, arrivalDate: llegada ? fechaLlegada : undefined };
   const router = useRouter();
 
@@ -131,7 +134,12 @@ export default function TestAdaptativoPage() {
 
   async function start() {
     if (!objective || canDo == null || !anonOk) return;
-    if (!user && !idZoho) {
+    const sinDatos = menor && anonimoMenor;
+    try {
+      if (sinDatos) localStorage.setItem("cve_menor", "1");
+      else localStorage.removeItem("cve_menor");
+    } catch {}
+    if (!user && !idZoho && !sinDatos) {
       fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -209,7 +217,7 @@ export default function TestAdaptativoPage() {
     };
     // Sin sesión, el resultado va a Zoho por la API: por el ID de su ficha (entrada A) o como lead (entrada B).
     // Con sesión lo registra /api/adaptive-log en el perfil.
-    if (!user && (idZoho || person.email.trim())) {
+    if (!user && !(menor && anonimoMenor) && (idZoho || person.email.trim())) { // menor sin datos: nada sale de la pantalla
       fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -355,7 +363,15 @@ export default function TestAdaptativoPage() {
                     </label>
                   ))}
                 </div>
-                {menor && <p className="mt-3 rounded-xl border border-brand bg-brand/5 p-3 text-sm text-brand">{t("form.minor14")}</p>}
+                {menor && (
+                  <div className="mt-3 rounded-xl border border-brand bg-brand/5 p-3 text-sm text-brand">
+                    <p>{t("form.minor14")}</p>
+                    <label className="mt-2 flex items-start gap-2 text-ink">
+                      <input type="checkbox" checked={anonimoMenor} onChange={(e) => setAnonimoMenor(e.target.checked)} className="mt-1 accent-[var(--color-brand)]" />
+                      <span>{t("form.minorAnon")}</span>
+                    </label>
+                  </div>
+                )}
                 <fieldset className="mt-4">
                   <legend className="text-sm text-ink-soft">{`${t("reco.agencyQ")} (${t("form.required")})`}</legend>
                   <div className="mt-2 flex flex-wrap gap-2">
@@ -423,6 +439,7 @@ export default function TestAdaptativoPage() {
               </div>
             )}
 
+            {!(menor && anonimoMenor) && (
             <label className="card mt-5 flex items-start gap-2.5 p-5 text-sm text-ink-soft">
               <input type="checkbox" checked={consentVoz} onChange={(e) => setConsentVoz(e.target.checked)} className="mt-1 accent-[var(--color-brand)]" />
               <span>
@@ -430,6 +447,7 @@ export default function TestAdaptativoPage() {
                 <Link href="/privacidad" target="_blank" className="text-brand underline underline-offset-2">{t("auth.privacy")}</Link>
               </span>
             </label>
+            )}
 
             <button onClick={start} disabled={!objective || canDo == null || !anonOk} className="btn btn-primary mt-7 w-full text-base disabled:opacity-40">
               {tr(lang, "start")} →
@@ -502,7 +520,7 @@ export default function TestAdaptativoPage() {
                 aria-label={`${tr(lang, "globalLabel")}: ${profile.global} (${profile.sublevel})`}
                 className="flex h-36 w-36 shrink-0 flex-col items-center justify-center rounded-full border-4 border-double border-brand bg-brand/5 text-center"
               >
-                <div className="text-[10px] uppercase tracking-widest text-ink-soft">Carlos V Education</div>
+                <div className="px-4 text-[9px] uppercase leading-tight tracking-wider text-ink-soft">Carlos V<br />Education</div>
                 <div className="font-display text-5xl leading-none text-brand">{profile.global}</div>
                 <div className="mt-1 text-xs text-ink-soft">{profile.sublevel} · MCER</div>
               </div>
@@ -535,10 +553,12 @@ export default function TestAdaptativoPage() {
             <Feedback profile={profile} lang={lang} />
 
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-              {/* Fase 2: expresión escrita y oral al nivel medido (no recalcula el nivel). */}
+              {/* Fase 2: expresión escrita y oral al nivel medido (no recalcula el nivel). Menor sin datos: no hay fase 2. */}
+              {!(menor && anonimoMenor) && (
               <button onClick={() => router.push("/produccion")} className="btn btn-primary flex-1 text-base">
                 ✍️ {tr(lang, "ctaProduccion")}
               </button>
+              )}
               <button onClick={goReco} className="btn btn-ghost flex-1 text-base">
                 🎯 {tr(lang, "ctaReco")}
               </button>

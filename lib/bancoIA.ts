@@ -63,7 +63,7 @@ export async function generar(nivel: Cefr, destreza: Destreza, formato: Formato,
         : "comprensión auditiva (cada pregunta con su «guion»: un monólogo o diálogo breve que se leerá en voz alta, 60–160 palabras)";
   const formatoTxt =
     formato === "cerrada"
-      ? "opción múltiple: «ok» es la única respuesta correcta y «mal» trae exactamente 3 distractores verosímiles pero inequívocamente incorrectos en cualquier variedad del español"
+      ? "opción múltiple: «ok» es la única respuesta correcta y «mal» trae exactamente 3 distractores verosímiles pero inequívocamente incorrectos en cualquier variedad del español. Los distractores son errores típicos del MISMO contenido (si se mide imperfecto frente a indefinido, otros tiempos del pasado o la forma equivocada de ese contraste), nunca formas que un alumno del nivel descarta sin pensar"
       : "respuesta abierta breve (hueco de una o pocas palabras, o una frase corregida): «accept» lista TODAS las respuestas válidas, sin puntuación final";
   const system = `Eres autor de ítems del test de nivel de español de la escuela Carlos V. Sigues el MCER y el Plan Curricular del Instituto Cervantes (PCIC).
 Redacta ${n} preguntas originales de ${tipo}, nivel ${nivel}, en formato ${formatoTxt}.

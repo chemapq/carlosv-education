@@ -54,7 +54,8 @@ export default function ProduccionPage() {
   useEffect(() => {
     queueMicrotask(() => {
       try {
-        const n = localStorage.getItem("cve_level");
+        // Un menor que hizo el test sin datos no hace aquí la fase 2 (no se graba su voz).
+        const n = localStorage.getItem("cve_menor") ? null : localStorage.getItem("cve_level");
         setNivel(n);
         const r = JSON.parse(localStorage.getItem("cve_adaptive_result") || "null");
         if (typeof r?.avgTheta === "number") setTheta(r.avgTheta);
@@ -179,6 +180,17 @@ export default function ProduccionPage() {
               <span className="chip !border-brand text-brand">{tr(lang, "nivelPregunta", { level: oral.level })}</span>
               <h2 className="mt-4 text-xl font-medium">{oral.titulo}</h2>
               <p className="mt-2 text-ink-soft">{oral.consigna}</p>
+              {oral.imagenes && (
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {oral.imagenes.map((im) => (
+                    <figure key={im.src}>
+                      {/* eslint-disable-next-line @next/next/no-img-element -- ilustración SVG estática */}
+                      <img src={im.src} alt={im.alt} className="w-full rounded-xl border border-[var(--color-line)]" />
+                      <figcaption className="mt-1 text-center text-xs text-ink-soft">{im.nombre}</figcaption>
+                    </figure>
+                  ))}
+                </div>
+              )}
               {oral.puntos && (
                 <ul className="mt-3 list-disc space-y-1 ps-5 text-ink-soft">
                   {oral.puntos.map((p) => <li key={p}>{p}</li>)}
@@ -202,7 +214,7 @@ export default function ProduccionPage() {
             <span className="eyebrow text-brand">{tr(lang, "p2_resultTitle")}</span>
             <div className="mt-4 flex flex-wrap items-center gap-5">
               <div role="img" aria-label={`${tr(lang, "p2_final")}: ${res.nivel}`} className="flex h-36 w-36 shrink-0 flex-col items-center justify-center rounded-full border-4 border-double border-brand bg-brand/5 text-center">
-                <div className="text-[10px] uppercase tracking-widest text-ink-soft">Carlos V Education</div>
+                <div className="px-4 text-[9px] uppercase leading-tight tracking-wider text-ink-soft">Carlos V<br />Education</div>
                 <div className="font-display text-5xl leading-none text-brand">{res.nivel}</div>
                 <div className="mt-1 text-xs text-ink-soft">{res.subnivel} · MCER</div>
               </div>
