@@ -204,7 +204,7 @@ export const TAREAS_ORALES: Record<Tramo, TareaOral[]> = {
       // Imágenes generadas por Awakelab (el test pedía imágenes que no llegaron).
       imagenes: [
         { src: "/img/cv/restaurante.webp", nombre: "Opción A: restaurante", alt: "Un restaurante tradicional: una pareja come paella en una mesa, un camarero lleva una bandeja con bebidas y al fondo hay familias y un cocinero" },
-        { src: "/img/cv/mercado.svg", nombre: "Opción B: mercado tradicional", alt: "Un mercado tradicional: un vendedor pesa fruta, una señora mayor compra con su cesta y un niño come una manzana" },
+        { src: "/img/cv/mercado.webp", nombre: "Opción B: mercado tradicional", alt: "Un mercado tradicional cubierto: un frutero pesa naranjas, una señora mayor con abrigo morado y una cesta paga, y un niño con camiseta amarilla come una manzana" },
       ],
     },
   ],
