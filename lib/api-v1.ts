@@ -47,6 +47,10 @@ with l as (
          (array_agg(birth_date order by ts desc) filter (where birth_date is not null))[1] as birth_date,
          (array_agg(from_agency order by ts desc) filter (where from_agency is not null))[1] as from_agency,
          (array_agg(group_reason order by ts desc) filter (where group_reason is not null))[1] as group_reason,
+         (array_agg(arrival_planned order by ts desc) filter (where arrival_planned is not null))[1] as arrival_planned,
+         (array_agg(arrival_date order by ts desc) filter (where arrival_date is not null))[1] as arrival_date,
+         (array_agg(utm order by ts desc) filter (where utm is not null))[1] as utm,
+         (array_agg(origin_country order by ts desc) filter (where origin_country is not null))[1] as origin_country,
          max(ts) as ts
   from leads where email is not null and email <> '' group by lower(email)
 ), base as (
@@ -55,11 +59,15 @@ with l as (
          coalesce(u.profile->>'lastName', l.last_name) as apellidos,
          coalesce(nullif(u.phone, ''), l.phone) as telefono,
          coalesce(u.profile->>'country', l.country) as pais,
+         coalesce(u.profile->>'originCountry', l.origin_country) as pais_origen,
          coalesce(u.profile->>'birthDate', l.birth_date) as fecha_nacimiento,
          u.profile->>'objective' as objetivo,
          u.profile->>'perfil' as perfil,
          coalesce((u.profile->>'fromAgency')::boolean, l.from_agency) as viene_con_grupo,
          coalesce(u.profile->>'groupReason', l.group_reason) as motivo_grupo,
+         coalesce((u.profile->>'arrivalPlanned')::boolean, l.arrival_planned) as llegada_espana,
+         coalesce(u.profile->>'arrivalDate', l.arrival_date) as fecha_llegada,
+         l.utm as origen,
          u.id is not null as registrado,
          greatest(u.created_at, l.ts) as actualizado
   from (select * from users where role = 'student') u
@@ -78,12 +86,16 @@ const alumno = (r: Record<string, unknown>) => ({
   nombre: r.nombre ?? null,
   apellidos: r.apellidos ?? null,
   telefono: r.telefono ?? null,
-  pais: r.pais ?? null,
+  pais: r.pais ?? null, // país de residencia
+  pais_origen: r.pais_origen ?? null,
   fecha_nacimiento: r.fecha_nacimiento ?? null,
   objetivo: r.objetivo ?? null,
   perfil: r.perfil ?? null,
   viene_con_grupo: r.viene_con_grupo ?? null,
   motivo_grupo: r.motivo_grupo ?? null,
+  llegada_espana: r.llegada_espana ?? null,
+  fecha_llegada: r.fecha_llegada ?? null,
+  origen: r.origen ?? null, // utm_* del enlace (QR del aula, campaña)
   registrado: r.registrado,
   canal: r.canal ?? null,
   id_presupuesto_grupo: r.id_presupuesto_grupo ?? null,
@@ -112,7 +124,11 @@ const evaluacion = (r: Record<string, unknown>) => ({
   tipo: r.tipo,
   verificado: r.verificado,
   detalle: r.detalle ?? null,
+  // Fase 2 (expresión): la IA propone (nivel_ia) y un profesor valida; hasta entonces estado «pendiente».
+  validacion: (r.detalle as { validacion?: { estado?: string } } | null)?.validacion?.estado ?? null,
+  nivel_ia: (r.detalle as { nivel_ia?: string } | null)?.nivel_ia ?? null,
   fecha: iso(r.created_at),
+  actualizado: iso(r.updated_at ?? r.created_at),
 });
 
 export async function verAlumno(email: string) {
@@ -134,7 +150,8 @@ export async function verAlumno(email: string) {
 
 export async function listarEvaluaciones(desde: Date | null, limite: number, offset: number) {
   const rows = await query(
-    `select * from evaluaciones where $1::timestamptz is null or created_at >= $1 order by created_at asc, id limit $2 offset $3`,
+    `select * from evaluaciones where $1::timestamptz is null or coalesce(updated_at, created_at) >= $1
+     order by coalesce(updated_at, created_at) asc, id limit $2 offset $3`,
     [desde, limite, offset]
   );
   return rows.map(evaluacion);

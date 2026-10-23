@@ -17,11 +17,13 @@ export default function EmpezarPage() {
 
   const [step, setStep] = useState<"prospect" | "register">("prospect");
   const [profile, setProfile] = useState<{ objective: string; depth: Depth; text: string } | null>(null);
-  const [form, setForm] = useState({ name: "", lastName: "", email: "", phone: "", country: "", birthDate: "", password: "" });
+  const [form, setForm] = useState({ name: "", lastName: "", email: "", phone: "", country: "", originCountry: "", birthDate: "", password: "" });
   const [consent, setConsent] = useState(false);
   // Al principio, como pidió CV: ¿grupo o agencia? (B2B no recibe cursos ni pago) y, si sí, para qué.
   const [fromAgency, setFromAgency] = useState<boolean | null>(null);
   const [groupReason, setGroupReason] = useState("");
+  const [llegada, setLlegada] = useState<boolean | null>(null); // «¿Llegada prevista a España?» (informe 23/10)
+  const [fechaLlegada, setFechaLlegada] = useState("");
   const req = (label: string) => `${label} (${t("form.required")})`;
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -48,10 +50,12 @@ export default function EmpezarPage() {
     setErr(null);
     if (fromAgency === null) return setErr(t("reco.agencyQ"));
     if (fromAgency && !groupReason) return setErr(t("reg.groupWhy"));
+    if (llegada === null) return setErr(t("reg.arrivalQ"));
+    if (llegada && !fechaLlegada) return setErr(t("reg.arrivalDate"));
     if (!consent) return setErr(t("auth.errConsent"));
     if (esMenor(form.birthDate)) return setErr(t("form.minor14"));
     setLoading(true);
-    const res = await register({ ...form, lang, consent, profile: { ...profile, fromAgency, groupReason: fromAgency ? groupReason || undefined : undefined } });
+    const res = await register({ ...form, lang, consent, profile: { ...profile, fromAgency, groupReason: fromAgency ? groupReason || undefined : undefined, arrivalPlanned: llegada, arrivalDate: llegada ? fechaLlegada : undefined } });
     setLoading(false);
     if (res.ok) return router.push("/test-adaptativo");
     setErr(res.error === "email_exists" ? t("auth.haveAccount") : res.error === "menor" ? t("form.minor14") : t("auth.errGeneric"));
@@ -80,6 +84,7 @@ export default function EmpezarPage() {
               <input required type="tel" placeholder={req(t("test.field.phone"))} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
               <div className="grid gap-3 sm:grid-cols-2">
                 <input required placeholder={req(t("test.field.country"))} value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+                <input required placeholder={req(t("test.field.originCountry"))} value={form.originCountry} onChange={(e) => setForm({ ...form, originCountry: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
                 <label className="block text-sm">
                   <span className="mb-1 block text-ink-soft">{req(t("test.field.birthDate"))}</span>
                   <input required type="date" max={new Date().toISOString().slice(0, 10)} value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
@@ -116,6 +121,29 @@ export default function EmpezarPage() {
                     <option key={k} value={k}>{t(`reg.why.${k}`)}</option>
                   ))}
                 </select>
+              )}
+            </fieldset>
+
+            <fieldset className="mt-4">
+              <legend className="text-sm text-ink-soft">{req(t("reg.arrivalQ"))}</legend>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {([[true, t("reg.yes")], [false, t("reg.no")]] as const).map(([v, label]) => (
+                  <button
+                    key={String(v)}
+                    type="button"
+                    aria-pressed={llegada === v}
+                    onClick={() => setLlegada(v)}
+                    className={`rounded-xl border px-4 py-2 text-sm transition ${llegada === v ? "border-brand bg-[var(--color-brand-50)] text-brand" : "border-[var(--color-line)] hover:border-brand"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {llegada && (
+                <label className="mt-3 block text-sm">
+                  <span className="mb-1 block text-ink-soft">{req(t("reg.arrivalDate"))}</span>
+                  <input required type="date" min={new Date().toISOString().slice(0, 10)} value={fechaLlegada} onChange={(e) => setFechaLlegada(e.target.value)} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+                </label>
               )}
             </fieldset>
 

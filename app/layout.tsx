@@ -3,6 +3,7 @@ import { Bebas_Neue, Questrial } from "next/font/google";
 import "./globals.css";
 import { I18nProvider } from "@/lib/i18n";
 import { AuthProvider } from "@/lib/useAuth";
+import { Soporte } from "@/components/Soporte";
 
 const bebas = Bebas_Neue({
   subsets: ["latin"],
@@ -40,7 +41,10 @@ export default function RootLayout({
     <html lang="es" className={`${bebas.variable} ${questrial.variable} h-full`}>
       <body className="min-h-full flex flex-col">
         <I18nProvider>
-          <AuthProvider>{children}</AuthProvider>
+          <AuthProvider>
+            {children}
+            <Soporte />
+          </AuthProvider>
         </I18nProvider>
       </body>
     </html>

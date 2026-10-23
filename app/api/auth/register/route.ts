@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   if (await getUserByEmail(email)) return NextResponse.json({ error: "email_exists" }, { status: 409 });
 
   // Datos que necesita Zoho (Last_Name, Pais_actual, Date_of_Birth): van en profile y salen por /api/v1/alumnos.
-  const extra = { lastName: str(b.lastName), country: str(b.country), birthDate: str(b.birthDate) };
+  const extra = { lastName: str(b.lastName), country: str(b.country), originCountry: str(b.originCountry), birthDate: str(b.birthDate) };
 
   const { salt, hash } = makeHash(password);
   const user = await createUser({

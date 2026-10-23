@@ -21,6 +21,7 @@ import {
   applyAnswer,
   isDone,
   buildProfile,
+  esCorrecta,
   SKILL_ICON,
   MAX_ITEMS,
   MIN_ITEMS,
@@ -31,6 +32,7 @@ import {
 } from "@/lib/adaptiveEngine";
 import type { MCQuestion, ImageQuestion, ListenQuestion, VideoQuestion } from "@/lib/questions";
 import type { ReadingQuestion } from "@/lib/banco";
+import type { CVItem } from "@/lib/bancoCV";
 
 type Phase = "perfil" | "run" | "result";
 
@@ -65,8 +67,15 @@ export default function TestAdaptativoPage() {
   // Acta 20/10. Entrada A: llega desde Zoho con ?id=<ID de su ficha> → no se le piden datos.
   // Entrada B: llega navegando → nombre, apellidos, email, teléfono, país, fecha de nacimiento y grupo/agencia, todo obligatorio.
   const [idZoho, setIdZoho] = useState<string | null>(null);
+  // Origen del test (QR en el aula, campaña…): utm_* del enlace, acompaña al resultado hasta Zoho.
+  const utm = useRef<Record<string, string>>({});
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("id");
+    const qs = new URLSearchParams(window.location.search);
+    for (const k of ["utm_source", "utm_medium", "utm_campaign", "utm_content"]) {
+      const v = qs.get(k);
+      if (v) utm.current[k] = v.slice(0, 80);
+    }
+    const id = qs.get("id");
     const valido = id && /^[A-Za-z0-9_.-]{1,64}$/.test(id) ? id : null;
     try {
       if (valido) localStorage.setItem("cve_zoho_id", valido);
@@ -74,19 +83,27 @@ export default function TestAdaptativoPage() {
     } catch {}
     queueMicrotask(() => setIdZoho(valido));
   }, []);
-  const [person, setPerson] = useState({ name: "", lastName: "", email: "", phone: "", country: "", birthDate: "" });
+  const [person, setPerson] = useState({ name: "", lastName: "", email: "", phone: "", country: "", originCountry: "", birthDate: "" });
   const [fromAgency, setFromAgency] = useState<boolean | null>(null);
   const [groupReason, setGroupReason] = useState("");
   const [consent, setConsent] = useState(false);
+  // Informe del 23/10: ¿llegada prevista a España? y, si sí, la fecha estimada (planificar grupos presenciales).
+  const [llegada, setLlegada] = useState<boolean | null>(null);
+  const [fechaLlegada, setFechaLlegada] = useState("");
+  // Consentimiento de voz e IA (datos biométricos), obligatorio para todos antes de empezar (informe 23/10, 2.4.A).
+  const [consentVoz, setConsentVoz] = useState(false);
   const menor = esMenor(person.birthDate);
   const datosOk =
-    (["name", "lastName", "phone", "country", "birthDate"] as const).every((k) => person[k].trim()) &&
+    (["name", "lastName", "phone", "country", "originCountry", "birthDate"] as const).every((k) => person[k].trim()) &&
     /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(person.email.trim()) &&
     fromAgency !== null &&
     (!fromAgency || !!groupReason) &&
+    llegada !== null &&
+    (!llegada || !!fechaLlegada) &&
     !menor &&
     consent;
-  const anonOk = !!user || !!idZoho || datosOk;
+  const anonOk = (!!user || !!idZoho || datosOk) && consentVoz;
+  const llegadaDatos = { arrivalPlanned: llegada, arrivalDate: llegada ? fechaLlegada : undefined };
   const router = useRouter();
 
   const [phase, setPhase] = useState<Phase>("perfil");
@@ -102,7 +119,9 @@ export default function TestAdaptativoPage() {
 
   const [state, setState] = useState<AdaptiveState | null>(null);
   const [current, setCurrent] = useState<AdaptiveItem | null>(null);
-  const [chosen, setChosen] = useState<number | null>(null);
+  const [chosen, setChosen] = useState<number | string | null>(null); // índice de la opción o texto de la abierta
+  const [velocidad, setVelocidad] = useState(1); // comprensión auditiva: 0,85x – 1,1x (informe del 23/10)
+  const respondida = chosen != null && (typeof chosen === "number" || chosen.trim() !== "");
   const [profile, setProfile] = useState<ReturnType<typeof buildProfile> | null>(null);
   const loggedRef = useRef(false);
 
@@ -116,7 +135,7 @@ export default function TestAdaptativoPage() {
       fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...person, fromAgency, groupReason: fromAgency ? groupReason : undefined, lang, stage: "start" }),
+        body: JSON.stringify({ ...person, ...llegadaDatos, fromAgency, groupReason: fromAgency ? groupReason : undefined, lang, stage: "start", utm: utm.current }),
       }).catch(() => {});
       // La fase 2 (expresión) guarda el nivel final con estos datos sin volver a pedirlos.
       try {
@@ -130,7 +149,12 @@ export default function TestAdaptativoPage() {
       .then((r) => (r.ok ? r.json() : { vistos: [] }))
       .then((d) => d.vistos ?? [])
       .catch(() => []);
-    const s = initState(theta0, objective, vistos);
+    // Preguntas aprobadas por Desarrollo Académico en la bandeja de revisión (/docente/banco).
+    const extra = await fetch("/api/banco")
+      .then((r) => (r.ok ? r.json() : { items: [] }))
+      .then((d) => d.items ?? [])
+      .catch(() => []);
+    const s = initState(theta0, objective, vistos, extra);
     trace.current = [];
     respuestas.current = [];
     loggedRef.current = false;
@@ -141,15 +165,15 @@ export default function TestAdaptativoPage() {
   }
 
   function submit() {
-    if (chosen == null || !state || !current) return;
-    const correct = chosen === current.answer;
+    if (!respondida || chosen == null || !state || !current) return;
+    const correct = esCorrecta(current, chosen);
     trace.current.push({ id: current.id, skill: current.skill, b: current.b, correct });
     const q = current.q as { prompt?: string; audio?: string; image?: string; context?: string };
     respuestas.current.push({
       id: current.id,
       destreza: current.skill,
       pregunta: String(q.prompt || q.audio || q.image || q.context || "").slice(0, 200),
-      elegida: String(optionsOf(current)[chosen] ?? "").slice(0, 120),
+      elegida: String(typeof chosen === "string" ? chosen : optionsOf(current)?.[chosen] ?? "").slice(0, 120),
       correcta: correct,
     });
     const s2 = applyAnswer(state, current, chosen);
@@ -170,11 +194,15 @@ export default function TestAdaptativoPage() {
     loggedRef.current = true;
     try {
       localStorage.setItem("cve_adaptive_result", JSON.stringify({ global: p.global, avgTheta: p.avgTheta, perSkill: p.perSkill, objective }));
-      localStorage.setItem("cve_level", p.global); // lo usan /recomendacion y la fase 2 (/evaluacion?fase=produccion)
+      localStorage.setItem("cve_level", p.global); // lo usan /recomendacion y la fase 2 (/produccion)
       localStorage.setItem("cve_objective", objective);
+      localStorage.setItem("cve_consent_voz", new Date().toISOString());
+      localStorage.setItem("cve_utm", JSON.stringify(utm.current));
     } catch {}
     const detalle = {
       objetivo: objective,
+      consentimiento_voz: true,
+      utm: Object.keys(utm.current).length ? utm.current : undefined,
       subnivel: p.sublevel,
       habilidades: p.perSkill.map((x) => ({ destreza: x.skill, nivel: x.level, preguntas: x.count, aciertos: x.correct })),
       respuestas: respuestas.current,
@@ -188,7 +216,7 @@ export default function TestAdaptativoPage() {
         body: JSON.stringify(
           idZoho
             ? { idZoho, lang, stage: "result", level: p.global, tipo: "adaptativo", detalle }
-            : { ...person, fromAgency, groupReason: fromAgency ? groupReason : undefined, lang, stage: "result", level: p.global, tipo: "adaptativo", detalle }
+            : { ...person, ...llegadaDatos, fromAgency, groupReason: fromAgency ? groupReason : undefined, lang, stage: "result", level: p.global, tipo: "adaptativo", detalle, utm: utm.current }
         ),
       }).catch(() => {});
     }
@@ -232,7 +260,7 @@ export default function TestAdaptativoPage() {
       synth.cancel();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = "es-ES";
-      u.rate = 0.95;
+      u.rate = 0.95 * velocidad;
       synth.speak(u);
     } catch {}
   }
@@ -313,6 +341,7 @@ export default function TestAdaptativoPage() {
                     ["email", t("test.field.email"), "email", true],
                     ["phone", t("test.field.phone"), "tel", true],
                     ["country", t("test.field.country"), "text", true],
+                    ["originCountry", t("test.field.originCountry"), "text", true],
                     ["birthDate", t("test.field.birthDate"), "date", true],
                   ] as const).map(([k, label, type, req]) => (
                     <label key={k} className="text-sm">
@@ -356,6 +385,34 @@ export default function TestAdaptativoPage() {
                     </select>
                   )}
                 </fieldset>
+                <fieldset className="mt-4">
+                  <legend className="text-sm text-ink-soft">{`${t("reg.arrivalQ")} (${t("form.required")})`}</legend>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {([[true, t("reg.yes")], [false, t("reg.no")]] as const).map(([v, label]) => (
+                      <button
+                        key={String(v)}
+                        type="button"
+                        aria-pressed={llegada === v}
+                        onClick={() => setLlegada(v)}
+                        className={`rounded-xl border px-4 py-2 text-sm transition ${llegada === v ? "border-brand bg-brand/5 text-brand" : "border-[var(--color-line)] hover:border-ink"}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {llegada && (
+                    <label className="mt-3 block text-sm">
+                      <span className="mb-1 block text-ink-soft">{`${t("reg.arrivalDate")} (${t("form.required")})`}</span>
+                      <input
+                        type="date"
+                        value={fechaLlegada}
+                        min={new Date().toISOString().slice(0, 10)}
+                        onChange={(e) => setFechaLlegada(e.target.value)}
+                        className="w-full rounded-xl border border-[var(--color-line)] bg-white px-3 py-2 outline-none focus:border-brand"
+                      />
+                    </label>
+                  )}
+                </fieldset>
                 <label className="mt-4 flex items-start gap-2.5 text-sm text-ink-soft">
                   <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 accent-[var(--color-brand)]" />
                   <span>
@@ -365,6 +422,14 @@ export default function TestAdaptativoPage() {
                 </label>
               </div>
             )}
+
+            <label className="card mt-5 flex items-start gap-2.5 p-5 text-sm text-ink-soft">
+              <input type="checkbox" checked={consentVoz} onChange={(e) => setConsentVoz(e.target.checked)} className="mt-1 accent-[var(--color-brand)]" />
+              <span>
+                {`${t("consent.voz")} (${t("form.required")})`}{" "}
+                <Link href="/privacidad" target="_blank" className="text-brand underline underline-offset-2">{t("auth.privacy")}</Link>
+              </span>
+            </label>
 
             <button onClick={start} disabled={!objective || canDo == null || !anonOk} className="btn btn-primary mt-7 w-full text-base disabled:opacity-40">
               {tr(lang, "start")} →
@@ -387,10 +452,25 @@ export default function TestAdaptativoPage() {
             </div>
 
             <div className="card p-6 md:p-8">
-              <ItemView item={current} onSpeak={speak} lang={lang} />
+              <p className="mb-4">
+                <span className="chip !border-brand text-brand">{tr(lang, "nivelPregunta", { level: levelOf(current) })}</span>
+              </p>
+              <ItemView key={current.id} item={current} onSpeak={speak} lang={lang} velocidad={velocidad} setVelocidad={setVelocidad} />
 
+              {current.accept ? (
+                <input
+                  type="text"
+                  autoFocus
+                  value={typeof chosen === "string" ? chosen : ""}
+                  onChange={(e) => setChosen(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && submit()}
+                  placeholder={tr(lang, "respuestaAbierta")}
+                  aria-label={tr(lang, "respuestaAbierta")}
+                  className="mt-6 w-full rounded-xl border border-[var(--color-line)] bg-white p-3.5 outline-none focus:border-brand"
+                />
+              ) : (
               <div className="mt-6 space-y-2">
-                {optionsOf(current).map((opt, i) => (
+                {(optionsOf(current) ?? []).map((opt, i) => (
                   <button
                     key={i}
                     onClick={() => setChosen(i)}
@@ -402,9 +482,10 @@ export default function TestAdaptativoPage() {
                   </button>
                 ))}
               </div>
+              )}
             </div>
 
-            <button onClick={submit} disabled={chosen == null} className="btn btn-primary mt-6 w-full text-base disabled:opacity-40">
+            <button onClick={submit} disabled={!respondida} className="btn btn-primary mt-6 w-full text-base disabled:opacity-40">
               {tr(lang, "next")} →
             </button>
             <p className="mt-3 text-center text-xs text-ink-soft">{tr(lang, "runHint")}</p>
@@ -414,16 +495,25 @@ export default function TestAdaptativoPage() {
         {phase === "result" && profile && (
           <div>
             <span className="eyebrow text-brand">{tr(lang, "resultEyebrow")}</span>
-            <div className="mt-4 flex items-end gap-4">
-              <div>
-                <div className="text-sm text-ink-soft">{tr(lang, "globalLabel")}</div>
-                <div className="font-display text-6xl leading-none text-brand">{profile.global}</div>
-                {/* Subnivel (A2.1/A2.2…) como en los planes del Instituto Cervantes */}
-                <div className="mt-1 text-sm text-ink-soft">{profile.sublevel}</div>
+            <div className="mt-4 flex flex-wrap items-center gap-5">
+              {/* Distintivo del nivel (informe del 23/10, 2.1.C). Subnivel A2.1/A2.2 como en el Instituto Cervantes. */}
+              <div
+                role="img"
+                aria-label={`${tr(lang, "globalLabel")}: ${profile.global} (${profile.sublevel})`}
+                className="flex h-36 w-36 shrink-0 flex-col items-center justify-center rounded-full border-4 border-double border-brand bg-brand/5 text-center"
+              >
+                <div className="text-[10px] uppercase tracking-widest text-ink-soft">Carlos V Education</div>
+                <div className="font-display text-5xl leading-none text-brand">{profile.global}</div>
+                <div className="mt-1 text-xs text-ink-soft">{profile.sublevel} · MCER</div>
               </div>
-              <p className="pb-1 text-sm text-ink-soft">{tr(lang, "resultLead")}</p>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm text-ink-soft">{tr(lang, "globalLabel")}</div>
+                <p className="mt-1 text-sm text-ink-soft">{tr(lang, "resultLead")}</p>
+              </div>
             </div>
-            <p className="mt-3 text-xs text-ink-soft">{tr(lang, "disclaimer")}</p>
+            <div role="note" className="mt-5 rounded-2xl border-2 border-brand bg-brand/5 p-4 text-sm font-medium text-ink">
+              ⚠️ {tr(lang, "avisoLegal")}
+            </div>
 
             <div className="card mt-6 divide-y divide-[var(--color-line)]">
               {profile.perSkill.map((s) => (
@@ -446,7 +536,7 @@ export default function TestAdaptativoPage() {
 
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
               {/* Fase 2: expresión escrita y oral al nivel medido (no recalcula el nivel). */}
-              <button onClick={() => router.push("/evaluacion?fase=produccion")} className="btn btn-primary flex-1 text-base">
+              <button onClick={() => router.push("/produccion")} className="btn btn-primary flex-1 text-base">
                 ✍️ {tr(lang, "ctaProduccion")}
               </button>
               <button onClick={goReco} className="btn btn-ghost flex-1 text-base">
@@ -473,11 +563,27 @@ export default function TestAdaptativoPage() {
   );
 }
 
-function optionsOf(item: AdaptiveItem): string[] {
-  return (item.q as MCQuestion | ImageQuestion | ListenQuestion | VideoQuestion | ReadingQuestion).options;
+function optionsOf(item: AdaptiveItem): string[] | undefined {
+  return (item.q as MCQuestion | ImageQuestion | ListenQuestion | VideoQuestion | ReadingQuestion | CVItem).options;
+}
+const levelOf = (item: AdaptiveItem) => (item.q as { level: string }).level;
+
+const VELOCIDADES = [0.85, 1, 1.1];
+function Velocidad({ value, onChange, lang }: { value: number; onChange: (v: number) => void; lang: string }) {
+  return (
+    <div className="mt-3 flex items-center justify-center gap-2 text-sm text-ink-soft">
+      <span>{tr(lang, "velocidad")}</span>
+      {VELOCIDADES.map((v) => (
+        <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} className={`chip cursor-pointer ${value === v ? "!border-brand text-brand" : "hover:border-ink"}`}>
+          {String(v).replace(".", ",")}x
+        </button>
+      ))}
+    </div>
+  );
 }
 
-function ItemView({ item, onSpeak, lang }: { item: AdaptiveItem; onSpeak: (t: string) => void; lang: string }) {
+function ItemView({ item, onSpeak, lang, velocidad, setVelocidad }: { item: AdaptiveItem; onSpeak: (t: string) => void; lang: string; velocidad: number; setVelocidad: (v: number) => void }) {
+  if (item.kind === "cv") return <CVView q={item.q as CVItem} onSpeak={onSpeak} lang={lang} velocidad={velocidad} setVelocidad={setVelocidad} />;
   if (item.kind === "mc") {
     const q = item.q as MCQuestion;
     return (
@@ -512,6 +618,7 @@ function ItemView({ item, onSpeak, lang }: { item: AdaptiveItem; onSpeak: (t: st
         <button onClick={() => onSpeak(q.audio)} className="btn btn-dark">
           🔊 {tr(lang, "listenBtn")}
         </button>
+        <Velocidad value={velocidad} onChange={setVelocidad} lang={lang} />
         <p className="mt-3 text-sm text-ink-soft">{tr(lang, "listenHint")}</p>
       </div>
     );
@@ -522,6 +629,34 @@ function ItemView({ item, onSpeak, lang }: { item: AdaptiveItem; onSpeak: (t: st
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
       <video src={q.video} controls className="w-full rounded-xl border border-[var(--color-line)]" />
       <p className="mt-4 text-lg font-medium">{q.prompt}</p>
+    </div>
+  );
+}
+
+// Pregunta del test de Carlos V: instrucción, texto o audio, enunciado. La respuesta (opción o texto) va debajo.
+function CVView({ q, onSpeak, lang, velocidad, setVelocidad }: { q: CVItem; onSpeak: (t: string) => void; lang: string; velocidad: number; setVelocidad: (v: number) => void }) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.playbackRate = velocidad;
+  }, [velocidad]);
+  return (
+    <div>
+      <p className="mb-3 text-sm text-ink-soft">{q.instr}</p>
+      {q.text && <blockquote className="mb-4 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bone)] p-4 text-[15px] leading-relaxed">{q.text}</blockquote>}
+      {q.audio && (
+        <div className="mb-5 text-center">
+          {q.audio.src ? (
+            <audio ref={audioRef} src={q.audio.src} controls preload="auto" className="w-full" onLoadedMetadata={(e) => (e.currentTarget.playbackRate = velocidad)} />
+          ) : (
+            <button onClick={() => onSpeak(q.audio!.guion)} className="btn btn-dark">
+              🔊 {tr(lang, "listenBtn")}
+            </button>
+          )}
+          <Velocidad value={velocidad} onChange={setVelocidad} lang={lang} />
+        </div>
+      )}
+      {q.context && <p className="mb-2 text-sm text-ink-soft">{q.context}</p>}
+      <p className="text-xl font-medium">{q.prompt}</p>
     </div>
   );
 }

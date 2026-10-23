@@ -7,7 +7,7 @@ create table if not exists users (
   name       text,
   phone      text,
   lang       text,
-  role       text not null default 'student',   -- student | admin | superadmin
+  role       text not null default 'student',   -- student | docente | admin | superadmin
   salt       text not null,
   hash       text not null,
   consent    boolean not null default false,
@@ -131,4 +131,51 @@ create table if not exists pagos (
 );
 create index if not exists pagos_zoho_idx on pagos (id_zoho);
 create index if not exists pagos_email_idx on pagos (email);
+
+-- Informe del 23/10: llegada prevista a España y origen del test (QR del aula, campaña).
+alter table leads add column if not exists arrival_planned boolean;
+alter table leads add column if not exists arrival_date text;
+alter table leads add column if not exists utm jsonb;
+alter table leads add column if not exists origin_country text;
+
+-- Incidencias técnicas del botón de soporte (informe 23/10, 2.4.B): las lee sistemas, no el profesorado.
+-- Validación docente de la fase 2 (Zoho ve los cambios en /api/v1/evaluaciones?desde=).
+alter table evaluaciones add column if not exists updated_at timestamptz;
+
+-- Banco asistido por IA (lib/bancoIA): propuestas de Claude que Desarrollo Académico aprueba en /docente.
+create table if not exists banco_propuestas (
+  id           serial primary key,
+  nivel        text not null,
+  destreza     text not null,                 -- gramatica | lectora | auditiva
+  item         jsonb not null,                -- {instr, prompt, context?, text?, guion?, ok?, mal?, accept?, pcic}
+  estado       text not null default 'pendiente', -- pendiente | aprobada | descartada
+  creado_por   text,
+  revisado_por text,
+  created_at   timestamptz not null default now(),
+  revisado_at  timestamptz
+);
+
+-- Grabaciones de la expresión oral (lib/audios): hasta que Zoho las descarga y confirma, como mucho 7 días.
+create table if not exists audios (
+  id            text primary key,              -- uuid; el fichero es <AUDIO_DIR>/<id>.<ext>
+  evaluacion_id uuid,
+  tarea         text not null,
+  id_zoho       text,
+  email         text,
+  mime          text not null,
+  bytes         integer not null,
+  duracion      integer,                      -- segundos
+  created_at    timestamptz not null default now()
+);
+create index if not exists audios_ts_idx on audios (created_at);
+
+create table if not exists soporte (
+  id         serial primary key,
+  email      text,
+  id_zoho    text,
+  mensaje    text not null,
+  pagina     text,
+  navegador  text,
+  created_at timestamptz not null default now()
+);
 `;

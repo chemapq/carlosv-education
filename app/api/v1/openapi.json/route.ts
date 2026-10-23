@@ -14,6 +14,10 @@ const Alumno = {
     perfil: { type: ["string", "null"], enum: ["estudiante", "profesional", "universitario", "senior", "erasmus", null], description: "Perfil elegido en la entrevista de Orientación" },
     viene_con_grupo: { type: ["boolean", "null"], description: "Lo que respondió en el alta a «¿vienes con un grupo o agencia?»" },
     motivo_grupo: { type: ["string", "null"], enum: ["summer", "school", "uni", "erasmus", "other", null], description: "Si viene con grupo o agencia: Summer Camp, Viaje escolar, Universidad, Erasmus Plus u Otro" },
+    pais_origen: { type: ["string", "null"], description: "País de origen (el campo pais es el de residencia)" },
+    llegada_espana: { type: ["boolean", "null"], description: "«¿Tienes prevista tu llegada a España?»" },
+    fecha_llegada: { type: ["string", "null"], format: "date", description: "Fecha estimada de llegada, si la tiene prevista" },
+    origen: { type: ["object", "null"], description: "utm_source, utm_medium, utm_campaign, utm_content del enlace con el que hizo el test (p. ej. el QR de un aula)" },
     registrado: { type: "boolean", description: "true si tiene cuenta; false si solo dejó sus datos en el test" },
     canal: { type: ["string", "null"], enum: ["B2B", "B2C", null], description: "Lo que Zoho haya marcado con PUT .../canal" },
     id_presupuesto_grupo: { type: ["string", "null"] },
@@ -36,9 +40,29 @@ const Evaluacion = {
     detalle: {
       type: ["object", "null"],
       description:
-        "Desglose. Adaptativo: objetivo, habilidades (nivel por destreza) y respuestas [{id, destreza, pregunta, elegida, correcta}]. Final: comprensión, expresión, subnivel, rúbrica y si conviene que lo revise un profesor",
+        "Desglose. Adaptativo: objetivo, consentimiento_voz, utm, habilidades (nivel por destreza) y respuestas [{id, destreza, pregunta, elegida, correcta}]. Final de la fase 2 (fase = produccion): comprension, nivel_ia, escritas [{tarea, texto, correccion}], oral {tarea, transcripcion, audio_id, correccion} y validacion {estado, nivel, comentario, docente, fecha}",
     },
+    validacion: { type: ["string", "null"], enum: ["pendiente", "validada", null], description: "Fase 2: la IA propone y un profesor valida. Con «validada», nivel es el del profesor" },
+    nivel_ia: { type: ["string", "null"], description: "Fase 2: nivel que propuso la IA antes de la validación" },
     fecha: { type: "string", format: "date-time" },
+    actualizado: { type: "string", format: "date-time", description: "Cambia al validarse; ?desde= la devuelve otra vez" },
+  },
+};
+
+const Audio = {
+  type: "object",
+  properties: {
+    id: { type: "string", format: "uuid" },
+    evaluacion_id: { type: ["string", "null"], format: "uuid", description: "Evaluación final (fase 2) a la que pertenece" },
+    id_zoho: { type: ["string", "null"] },
+    email: { type: ["string", "null"] },
+    tarea: { type: "string", example: "O-B2-1" },
+    mime: { type: "string", example: "audio/webm" },
+    bytes: { type: "integer" },
+    duracion_segundos: { type: ["integer", "null"] },
+    nombre: { type: "string", description: "<ID de Zoho o email>_<evaluación>_<fecha>.<ext>" },
+    creado: { type: "string", format: "date-time" },
+    url: { type: "string", example: "/api/v1/audios/{id}" },
   },
 };
 
@@ -157,6 +181,33 @@ const SPEC = {
         description: "La referencia es el ID de Zoho si el alumno llegó con el enlace (?id=), o su email si vino por la web. Solo aparecen pagos capturados con el importe comprobado.",
         parameters: [...paginado, { name: "ref", in: "query", schema: { type: "string" }, description: "Solo los de este ID de Zoho o email" }],
         responses: { "200": { description: "OK", content: { "application/json": { schema: lista(Pago) } } }, ...r401 },
+      },
+    },
+    "/audios": {
+      get: {
+        summary: "Grabaciones de la expresión oral pendientes de descargar, en orden",
+        description: "Zoho descarga cada una en url y confirma con DELETE /audios/{id}; entonces se borra del servidor. Sin confirmar, se borran a los 7 días.",
+        parameters: [...paginado, { name: "ref", in: "query", schema: { type: "string" }, description: "Solo las de este ID de Zoho o email" }],
+        responses: { "200": { description: "OK", content: { "application/json": { schema: lista(Audio) } } }, ...r401 },
+      },
+    },
+    "/audios/{id}": {
+      get: {
+        summary: "Descargar una grabación (binario, con Content-Disposition)",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: { "200": { description: "El audio" }, "404": { description: "No existe o ya se borró" }, ...r401 },
+      },
+      delete: {
+        summary: "Confirmar la descarga: el audio se borra del servidor",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: { "200": { description: "Borrado" }, "404": { description: "No existe o ya se borró" }, ...r401 },
+      },
+    },
+    "/soporte": {
+      get: {
+        summary: "Incidencias técnicas del botón de soporte, en orden (para sistemas)",
+        parameters: paginado,
+        responses: { "200": { description: "OK" }, ...r401 },
       },
     },
     "/evaluaciones": {

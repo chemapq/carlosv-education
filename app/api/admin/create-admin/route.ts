@@ -4,7 +4,7 @@ import { requireRole, makeHash, publicUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
-// Solo el superadmin crea administradores.
+// Solo el superadmin crea administradores y docentes (validan la fase 2 en /docente).
 export async function POST(req: Request) {
   const su = await requireRole(req, ["superadmin"]);
   if (!su) return NextResponse.json({ error: "forbidden" }, { status: 403 });
@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   if (await getUserByEmail(email)) return NextResponse.json({ error: "email_exists" }, { status: 409 });
 
   const { salt, hash } = makeHash(password);
-  const role = b.role === "superadmin" ? "superadmin" : "admin";
+  const role = b.role === "superadmin" ? "superadmin" : b.role === "docente" ? "docente" : "admin";
   const user = await createUser({ email, name: b.name || "", role, salt, hash, consent: true });
   return NextResponse.json({ user: publicUser(user) });
 }

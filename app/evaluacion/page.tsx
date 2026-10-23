@@ -86,6 +86,9 @@ export default function EvaluacionPage() {
   const [nivelFijo, setNivelFijo] = useState<string | null>(null);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("fase") !== "produccion") return;
+    // Desde el 23/10 la fase 2 es /produccion (tareas y rúbricas de Carlos V, grabación oral, validación docente).
+    window.location.replace("/produccion");
+    return;
     queueMicrotask(() => {
       const nivel = localStorage.getItem("cve_level") || user?.result?.level || "B1";
       setNivelFijo(nivel);

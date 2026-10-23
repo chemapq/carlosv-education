@@ -26,6 +26,7 @@ import {
   type VideoQuestion,
 } from "./questions";
 import { BANCO_GRAMATICA, BANCO_VOCABULARIO, BANCO_LECTORA, type ReadingQuestion } from "./banco";
+import { BANCO_CV, acepta, type CVItem } from "./bancoCV";
 // Dificultades calibradas con respuestas reales (scripts/calibrar-banco.ts); vacío = a priori por nivel.
 import CALIBRACION from "./calibracion.json";
 const CAL = CALIBRACION as Record<string, number>;
@@ -50,10 +51,16 @@ export type AdaptiveItem = {
   id: number;
   skill: Skill;
   b: number;
-  kind: "mc" | "img" | "listen" | "video" | "read";
-  q: MCQuestion | ImageQuestion | ListenQuestion | VideoQuestion | ReadingQuestion;
-  answer: number;
+  kind: "mc" | "img" | "listen" | "video" | "read" | "cv";
+  q: MCQuestion | ImageQuestion | ListenQuestion | VideoQuestion | ReadingQuestion | CVItem;
+  answer: number; // índice de la opción correcta; -1 en las preguntas abiertas
+  accept?: string[]; // pregunta abierta: respuestas válidas
 };
+
+/** Pregunta del banco de Carlos V (lib/bancoCV) o aprobada en la bandeja de revisión (/api/banco) como ítem del motor. */
+export const itemDeCV = (q: CVItem): AdaptiveItem => ({
+  id: q.id, skill: q.skill, b: CAL[q.id] ?? B[q.level], kind: "cv", q, answer: q.answer ?? -1, accept: q.accept,
+});
 
 export function buildPool(): AdaptiveItem[] {
   const out: AdaptiveItem[] = [];
@@ -66,6 +73,7 @@ export function buildPool(): AdaptiveItem[] {
   BANCO_LECTORA.forEach((q) => add(q, "lectora", "read"));
   LISTEN_QUESTIONS.forEach((q) => add(q, "auditiva", "listen"));
   VIDEO_QUESTIONS.forEach((q) => add(q, "audiovisual", "video"));
+  BANCO_CV.forEach((q) => out.push(itemDeCV(q)));
   return out;
 }
 
@@ -119,9 +127,10 @@ export function eap(resp: { b: number; correct: boolean }[], mu: number, sd: num
   return { theta, se: Math.sqrt(Math.max(st2 / sw - theta * theta, 0)) };
 }
 
-/** `vistos`: ids respondidos en intentos anteriores; se excluyen mientras quede banco suficiente. */
-export function initState(theta0: number, objective: string, vistos: number[] = []): AdaptiveState {
-  const todos = buildPool();
+/** `vistos`: ids respondidos en intentos anteriores; se excluyen mientras quede banco suficiente.
+ *  `extra`: preguntas aprobadas en la bandeja de revisión (se suman al banco fijo). */
+export function initState(theta0: number, objective: string, vistos: number[] = [], extra: CVItem[] = []): AdaptiveState {
+  const todos = [...buildPool(), ...extra.map(itemDeCV)];
   const nuevos = todos.filter((it) => !vistos.includes(it.id));
   // Si un alumno repite muchas veces y el banco se agota, se reutilizan los más antiguos.
   const items = nuevos.length >= MAX_ITEMS * 2 ? nuevos : todos;
@@ -156,18 +165,22 @@ export function nextItem(st: AdaptiveState, maxItems = MAX_ITEMS, azar: () => nu
 
 /** Orden de opciones nuevo en cada aparición: la posición de la correcta no se puede aprender. */
 function barajarOpciones(it: AdaptiveItem, azar: () => number): AdaptiveItem {
-  const q = it.q as { options: string[] };
-  const idx = q.options.map((_, i) => i);
+  const opts = (it.q as { options?: string[] }).options;
+  if (!opts) return it; // pregunta abierta
+  const idx = opts.map((_, i) => i);
   for (let i = idx.length - 1; i > 0; i--) {
     const j = Math.floor(azar() * (i + 1));
     [idx[i], idx[j]] = [idx[j], idx[i]];
   }
-  return { ...it, q: { ...it.q, options: idx.map((i) => q.options[i]) } as AdaptiveItem["q"], answer: idx.indexOf(it.answer) };
+  return { ...it, q: { ...it.q, options: idx.map((i) => opts[i]) } as AdaptiveItem["q"], answer: idx.indexOf(it.answer) };
 }
 
 /** Registra la respuesta y reestima global y destreza por EAP. */
-export function applyAnswer(st: AdaptiveState, item: AdaptiveItem, chosen: number): AdaptiveState {
-  const correct = chosen === item.answer;
+export const esCorrecta = (item: AdaptiveItem, chosen: number | string) =>
+  item.accept ? acepta(item.accept, String(chosen)) : chosen === item.answer;
+
+export function applyAnswer(st: AdaptiveState, item: AdaptiveItem, chosen: number | string): AdaptiveState {
+  const correct = esCorrecta(item, chosen);
   const respuestas = [...st.respuestas, { id: item.id, skill: item.skill, b: item.b, correct }];
   const global = eap(respuestas, st.theta0, SD_PREVIA);
   const skills = { ...st.skills };

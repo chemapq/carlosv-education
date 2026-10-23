@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/useAuth";
+import { QrPanel, SoportePanel } from "@/components/AdminExtra";
 
 type AdminUser = { id: string; email: string; name?: string; role: string; createdAt: string; result?: { level?: string } };
 type ServiceItem = { id: string; name: string; price: number; active: boolean };
@@ -15,7 +16,7 @@ export default function AdminPage() {
   const isStaff = !!user && (user.role === "admin" || user.role === "superadmin");
   const isSuper = user?.role === "superadmin";
 
-  const [tab, setTab] = useState<"users" | "pricing">("users");
+  const [tab, setTab] = useState<"users" | "pricing" | "qr" | "soporte">("users");
   const [creds, setCreds] = useState({ email: "", password: "" });
   const [loginErr, setLoginErr] = useState<string | null>(null);
 
@@ -59,14 +60,14 @@ export default function AdminPage() {
       </div>
 
       <div className="mb-6 inline-flex rounded-full border border-[var(--color-line)] bg-white p-1 text-sm">
-        {(["users", "pricing"] as const).map((k) => (
+        {(["users", "pricing", "qr", "soporte"] as const).map((k) => (
           <button key={k} onClick={() => setTab(k)} className={`rounded-full px-4 py-1.5 transition ${tab === k ? "bg-ink text-white" : "text-ink-soft"}`}>
-            {k === "users" ? t("admin.users") : t("admin.pricing")}
+            {k === "users" ? t("admin.users") : k === "pricing" ? t("admin.pricing") : k === "qr" ? "QR del aula" : "Soporte"}
           </button>
         ))}
       </div>
 
-      {tab === "users" ? <UsersPanel isSuper={isSuper} /> : <PricingPanel />}
+      {tab === "users" ? <UsersPanel isSuper={isSuper} /> : tab === "pricing" ? <PricingPanel /> : tab === "qr" ? <QrPanel /> : <SoportePanel />}
     </Shell>
   );
 }
@@ -85,7 +86,7 @@ function UsersPanel({ isSuper }: { isSuper: boolean }) {
   const { t } = useI18n();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [temp, setTemp] = useState<Record<string, string>>({});
-  const [newAdmin, setNewAdmin] = useState({ email: "", password: "", name: "" });
+  const [newAdmin, setNewAdmin] = useState({ email: "", password: "", name: "", role: "admin" });
   const [msg, setMsg] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const filtered = users.filter((u) => {
@@ -112,7 +113,7 @@ function UsersPanel({ isSuper }: { isSuper: boolean }) {
     e.preventDefault();
     setMsg(null);
     const r = await fetch("/api/admin/create-admin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(newAdmin) }).then((x) => x.json());
-    if (r.user) { setNewAdmin({ email: "", password: "", name: "" }); refresh(); setMsg("✓ " + r.user.email); }
+    if (r.user) { setNewAdmin({ email: "", password: "", name: "", role: "admin" }); refresh(); setMsg("✓ " + r.user.email); }
     else setMsg("⚠️ " + (r.error || "error"));
   };
 
@@ -161,6 +162,10 @@ function UsersPanel({ isSuper }: { isSuper: boolean }) {
             <input required type="email" placeholder={t("test.field.email")} value={newAdmin.email} onChange={(e) => setNewAdmin({ ...newAdmin, email: e.target.value })} className="flex-1 rounded-xl border border-[var(--color-line)] px-3 py-2 outline-none focus:border-brand" />
             <input placeholder={t("test.field.name")} value={newAdmin.name} onChange={(e) => setNewAdmin({ ...newAdmin, name: e.target.value })} className="rounded-xl border border-[var(--color-line)] px-3 py-2 outline-none focus:border-brand" />
             <input required type="password" placeholder={t("auth.password")} value={newAdmin.password} onChange={(e) => setNewAdmin({ ...newAdmin, password: e.target.value })} className="rounded-xl border border-[var(--color-line)] px-3 py-2 outline-none focus:border-brand" />
+            <select value={newAdmin.role} onChange={(e) => setNewAdmin({ ...newAdmin, role: e.target.value })} aria-label="Rol" className="rounded-xl border border-[var(--color-line)] bg-white px-3 py-2 outline-none focus:border-brand">
+              <option value="admin">admin</option>
+              <option value="docente">docente (valida la expresión)</option>
+            </select>
             <button className="btn btn-dark !py-2 text-sm">{t("admin.createAdmin")}</button>
           </div>
           {msg && <p className="mt-2 text-sm text-ink-soft">{msg}</p>}

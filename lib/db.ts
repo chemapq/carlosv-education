@@ -7,7 +7,7 @@
 import { randomUUID } from "crypto";
 import { query } from "./pg";
 
-export type Role = "student" | "admin" | "superadmin";
+export type Role = "student" | "docente" | "admin" | "superadmin"; // docente: valida la fase 2 en /docente
 
 export type IdVerification = {
   doc?: string | null; // foto del documento de identidad (dataURL JPEG)
@@ -27,7 +27,9 @@ export type UserProfile = {
   country?: string;
   birthDate?: string; // YYYY-MM-DD
   fromAgency?: boolean; // respuesta en el alta a "¿vienes con un grupo o agencia?"
-  groupReason?: string; // summer | school | uni | other
+  groupReason?: string; // summer | school | uni | erasmus | other
+  arrivalPlanned?: boolean | null; // «¿Tienes prevista tu llegada a España?» (informe 23/10)
+  arrivalDate?: string; // fecha estimada, AAAA-MM-DD
 };
 
 export type ProctorEvidence = {

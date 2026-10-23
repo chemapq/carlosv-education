@@ -12,6 +12,7 @@ type Lead = {
   email?: string;
   phone?: string;
   country?: string;
+  originCountry?: string; // país de origen (informe 23/10); country = país de residencia
   birthDate?: string;
   level?: string;
   grammarPercent?: number;
@@ -24,11 +25,24 @@ type Lead = {
   fromAgency?: boolean; // «¿Vienes con un grupo o agencia?»
   groupReason?: string; // summer | school | uni | erasmus | other
   idZoho?: string; // entrada A: viene del enlace de Zoho, sin datos personales
+  arrivalPlanned?: boolean; // «¿Tienes prevista tu llegada a España?» (informe 23/10)
+  arrivalDate?: string; // fecha estimada, AAAA-MM-DD
+  utm?: Record<string, string>; // origen (QR del aula, campaña)
 };
 const MAX_DETALLE = 16000;
 
 const txt = (v: unknown, n = 200) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : null);
 const num = (v: unknown) => (typeof v === "number" && isFinite(v) ? v : null);
+const fecha = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+const utmDe = (v: unknown) => {
+  if (!v || typeof v !== "object") return null;
+  const o = Object.fromEntries(
+    Object.entries(v as Record<string, unknown>)
+      .filter(([k, x]) => /^utm_(source|medium|campaign|content)$/.test(k) && typeof x === "string")
+      .map(([k, x]) => [k, (x as string).slice(0, 80)])
+  );
+  return Object.keys(o).length ? JSON.stringify(o) : null;
+};
 
 /** Captura de leads del test sin cuenta (inicio y resultado). Zoho los lee por /api/v1. */
 export async function POST(req: Request) {
@@ -63,8 +77,8 @@ export async function POST(req: Request) {
   const stage = lead.stage === "result" ? "result" : "start";
   try {
     await query(
-      `insert into leads (name, last_name, email, phone, country, birth_date, level, "grammarPercent", pronunciation, goals, lang, stage, from_agency, group_reason)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14)`,
+      `insert into leads (name, last_name, email, phone, country, birth_date, level, "grammarPercent", pronunciation, goals, lang, stage, from_agency, group_reason, arrival_planned, arrival_date, utm, origin_country)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15, $16, $17::jsonb, $18)`,
       [
         txt(lead.name),
         txt(lead.lastName),
@@ -80,6 +94,10 @@ export async function POST(req: Request) {
         stage,
         typeof lead.fromAgency === "boolean" ? lead.fromAgency : null,
         lead.fromAgency && MOTIVOS_GRUPO.includes(lead.groupReason as (typeof MOTIVOS_GRUPO)[number]) ? lead.groupReason : null,
+        typeof lead.arrivalPlanned === "boolean" ? lead.arrivalPlanned : null,
+        lead.arrivalPlanned ? fecha(lead.arrivalDate) : null,
+        utmDe(lead.utm),
+        txt(lead.originCountry, 80),
       ]
     );
     // Con sesión el resultado lo registra /api/profile (verificado); aquí solo el test anónimo.

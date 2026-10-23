@@ -3,6 +3,7 @@
 // los importa mucho antes. Pasado ese plazo se borra el lead y el resultado se queda sin email.
 // Las cuentas (users) no se tocan: su titular decide. Las copias de seguridad caducan a los 14 días.
 import { query } from "./pg";
+import { purgarAudios } from "./audios";
 
 export const retencionDias = () => Math.max(1, Number(process.env.RETENCION_DIAS) || 30);
 
@@ -22,7 +23,9 @@ export async function purgarDatosPersonales(dias = retencionDias()) {
     `update pagos set email = null where email is not null and created_at < now() - $1::interval and ${sinCuenta} returning id`,
     [limite]
   );
-  return { leads: leads.length, evaluaciones: evaluaciones.length, intentos: intentos.length, pagos: pagos.length };
+  const soporte = await query(`update soporte set email = null where email is not null and created_at < now() - $1::interval returning id`, [limite]);
+  const audios = await purgarAudios();
+  return { leads: leads.length, evaluaciones: evaluaciones.length, intentos: intentos.length, pagos: pagos.length, soporte: soporte.length, audios };
 }
 
 let programada = false;

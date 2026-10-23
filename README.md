@@ -21,6 +21,9 @@ npm test       # capa de datos y API v1 contra Postgres en memoria
 | `ZOHO_API_KEY` | Clave con la que Zoho llama a `/api/v1` | Sí (sin ella la API está cerrada) |
 | `STRIPE_SECRET_KEY` | Pago del certificado y reserva de cursos | Para cobrar |
 | `ANTHROPIC_API_KEY` | Orientación y corrección abierta | Para la IA |
+| `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_ENV` | Pago con PayPal (`live` en producción; si no, sandbox) | Para cobrar |
+| `RETENCION_DIAS` | Borrado de datos personales de la entrada B (30 por defecto) | No |
+| `AUDIO_DIR`, `AUDIO_RETENCION_DIAS` | Grabaciones de la fase 2 (por defecto `/datos/audios`, 7 días) | No |
 
 ## Zoho (`/api/v1`, contrato en `/api/v1/openapi.json`)
 
@@ -32,3 +35,12 @@ Arquitectura acordada por Leo con Paco (técnico de Zoho de Carlos V) el 1/10/20
 - `PUT /api/v1/alumnos/{email}/canal` — Zoho marca B2B (viene con un grupo, `ID_presupuesto_grupo`): la web deja de ofrecerle cursos y pago (`/recomendacion` y `checkout-curso`).
 
 Autenticación: `Authorization: Bearer <ZOHO_API_KEY>`. Las fotos del proctoring nunca salen por la API.
+
+## Informe del 23/10 (Carlos V)
+
+- Test: banco de Carlos V en `lib/bancoCV.ts` (60 de gramática, 3 lecturas y 3 audios, con preguntas abiertas), etiqueta de nivel en cada pregunta, velocidad del audio 0,85x–1,1x, distintivo y aviso legal.
+- Fase 2 en `/produccion`: tareas escritas y orales por tramo, grabación de 1 a 3 minutos, pre-corrección con las rúbricas de Carlos V (`lib/correccion.ts`) y validación docente en `/docente` (rol `docente`, lo crea el superadmin en `/admin`).
+- Audios para Zoho: `GET /api/v1/audios`, `GET /api/v1/audios/{id}` y `DELETE` para confirmar; sin confirmar se borran a los 7 días.
+- Banco asistido por IA: `/docente` → Banco de preguntas; solo lo aprobado entra en el test (`/api/banco`).
+- Formulario: país de origen, llegada prevista a España, consentimiento de voz e IA; QR del aula con `utm_*` en `/admin`; botón de soporte técnico (`/api/v1/soporte`).
+

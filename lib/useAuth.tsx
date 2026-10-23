@@ -22,6 +22,8 @@ export type AuthUser = {
     birthDate?: string;
     fromAgency?: boolean;
     groupReason?: string;
+    arrivalPlanned?: boolean | null;
+    arrivalDate?: string;
   };
   result?: TestResultLite;
   results?: TestResultLite[];
