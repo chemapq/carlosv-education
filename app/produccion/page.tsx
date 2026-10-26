@@ -2,9 +2,9 @@
 
 // ============================================================
 // Fase 2 del evaluador: expresión escrita y oral con las tareas del test de Carlos V (lib/bancoCV),
-// al nivel medido en el test adaptativo. Tramo A1–A2: una tarea escrita de cada nivel; el resto, una
-// al azar. Oral: grabación de 1 a 3 minutos (se guarda hasta que Zoho la descarga) y transcripción del
-// navegador para la pre-corrección. La nota la valida un profesor en /docente.
+// al nivel provisional del test (correo de Carlos V, 26/10): UNA tarea escrita y UNA oral de ese nivel
+// (si hay dos, una al azar). La grabación dura lo que marque la tarea (de 1-3 a 3-4 minutos), se guarda
+// hasta que Zoho la descarga y el navegador la transcribe para la pre-corrección. La valida un profesor en /docente.
 // ============================================================
 
 import { useEffect, useRef, useState } from "react";
@@ -16,7 +16,8 @@ import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/useAuth";
 import { tr } from "@/lib/adaptiveI18n";
 import { useSTT } from "@/lib/speech";
-import { TAREAS_ESCRITAS, TAREAS_ORALES, tramoDe, type TareaEscrita, type TareaOral } from "@/lib/bancoCV";
+import { TAREAS_ESCRITAS, TAREAS_ORALES, type TareaEscrita, type TareaOral } from "@/lib/bancoCV";
+import type { Cefr } from "@/lib/questions";
 
 type Paso = "intro" | "escrita" | "oral" | "enviando" | "resultado";
 type Resultado = {
@@ -27,8 +28,6 @@ type Resultado = {
   oral: { titulo: string; nivel: string | null; feedback: string | null; fuente?: string } | null;
 };
 
-const MIN_S = 60;
-const MAX_S = 180;
 const azar = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
 const palabras = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
 
@@ -62,10 +61,9 @@ export default function ProduccionPage() {
         setIdZoho(localStorage.getItem("cve_zoho_id"));
         setPerson(JSON.parse(localStorage.getItem("cve_person") || "{}") ?? {});
         setConsentVoz(!!localStorage.getItem("cve_consent_voz"));
-        if (n) {
-          const tramo = tramoDe(n);
-          setEscritas(tramo === "A" ? TAREAS_ESCRITAS.A : [azar(TAREAS_ESCRITAS[tramo])]);
-          setOral(azar(TAREAS_ORALES[tramo]));
+        if (n && n in TAREAS_ESCRITAS) {
+          setEscritas([azar(TAREAS_ESCRITAS[n as Cefr])]);
+          setOral(azar(TAREAS_ORALES[n as Cefr]));
         }
       } catch {}
     });
@@ -128,7 +126,7 @@ export default function ProduccionPage() {
           <div>
             <span className="eyebrow text-brand">{tr(lang, "p2_eyebrow")}</span>
             <h1 className="display-lg mt-2">{tr(lang, "p2_title")}</h1>
-            <p className="mt-3 text-ink-soft">{tr(lang, "p2_lead", { n: escritas.length, level: nivel })}</p>
+            <p className="mt-3 text-ink-soft">{tr(lang, "p2_lead", { level: nivel })}</p>
             {!consentVoz && (
               <label className="card mt-5 flex items-start gap-2.5 p-5 text-sm text-ink-soft">
                 <input type="checkbox" checked={consentVoz} onChange={(e) => setConsentVoz(e.target.checked)} className="mt-1 accent-[var(--color-brand)]" />
@@ -196,12 +194,12 @@ export default function ProduccionPage() {
                   {oral.puntos.map((p) => <li key={p}>{p}</li>)}
                 </ul>
               )}
-              <p className="mt-4 text-sm text-ink-soft">{tr(lang, "p2_oralHint")}</p>
-              <Grabadora lang={lang} stt={stt} audio={audio} setAudio={setAudio} />
+              <p className="mt-4 text-sm text-ink-soft">{tr(lang, "p2_oralHint", { min: oral.segundos[0] / 60, max: oral.segundos[1] / 60 })}</p>
+              <Grabadora lang={lang} stt={stt} audio={audio} setAudio={setAudio} minS={oral.segundos[0]} maxS={oral.segundos[1]} />
               {!stt.supported && <p className="mt-3 text-xs text-ink-soft">{tr(lang, "p2_noTranscript")}</p>}
             </div>
             {error && <p className="mt-3 text-sm text-brand">{tr(lang, "p2_error")}</p>}
-            <button onClick={enviar} disabled={!audio || audio.segundos < MIN_S} className="btn btn-primary mt-6 w-full text-base disabled:opacity-40">
+            <button onClick={enviar} disabled={!audio || audio.segundos < oral.segundos[0]} className="btn btn-primary mt-6 w-full text-base disabled:opacity-40">
               {tr(lang, "p2_send")} →
             </button>
           </div>
@@ -247,8 +245,10 @@ export default function ProduccionPage() {
 }
 
 // Grabación con MediaRecorder (1–3 min) y transcripción en vivo del navegador (si la tiene).
-function Grabadora({ lang, stt, audio, setAudio }: {
+function Grabadora({ lang, stt, audio, setAudio, minS, maxS }: {
   lang: string;
+  minS: number;
+  maxS: number;
   stt: ReturnType<typeof useSTT>;
   audio: { blob: Blob; url: string; segundos: number } | null;
   setAudio: (a: { blob: Blob; url: string; segundos: number } | null) => void;
@@ -290,7 +290,7 @@ function Grabadora({ lang, stt, audio, setAudio }: {
       reloj.current = setInterval(() => {
         const s = Math.round((Date.now() - inicio.current) / 1000);
         setSeg(s);
-        if (s >= MAX_S) parar();
+        if (s >= maxS) parar();
       }, 500);
     } catch {
       setFallo(true);
@@ -308,13 +308,13 @@ function Grabadora({ lang, stt, audio, setAudio }: {
   const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   return (
     <div className="mt-5 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bone)] p-5 text-center">
-      <div className="font-display text-3xl tabular-nums" aria-live="polite">{mmss(grabando ? seg : audio?.segundos ?? 0)} / {mmss(MAX_S)}</div>
+      <div className="font-display text-3xl tabular-nums" aria-live="polite">{mmss(grabando ? seg : audio?.segundos ?? 0)} / {mmss(maxS)}</div>
       {grabando ? (
-        <button onClick={parar} disabled={seg < MIN_S} className="btn btn-primary mt-4 disabled:opacity-40">⏹ {tr(lang, "p2_stop")}</button>
+        <button onClick={parar} disabled={seg < minS} className="btn btn-primary mt-4 disabled:opacity-40">⏹ {tr(lang, "p2_stop")}</button>
       ) : (
         <button onClick={empezar} className="btn btn-dark mt-4">🎙️ {audio ? tr(lang, "p2_again") : tr(lang, "p2_rec")}</button>
       )}
-      {grabando && seg < MIN_S && <p className="mt-2 text-xs text-ink-soft">{tr(lang, "p2_minTime", { s: MIN_S - seg })}</p>}
+      {grabando && seg < minS && <p className="mt-2 text-xs text-ink-soft">{tr(lang, "p2_minTime", { min: minS / 60, s: minS - seg })}</p>}
       {audio && !grabando && <audio src={audio.url} controls className="mt-4 w-full" />}
       {stt.transcript && <p className="mt-4 text-start text-sm text-ink-soft">“{stt.transcript}”</p>}
       {fallo && <p className="mt-3 text-sm text-brand">{tr(lang, "p2_micError")}</p>}

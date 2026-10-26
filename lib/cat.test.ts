@@ -19,17 +19,19 @@ for (const it of pool) {
   assert.equal(new Set(opts).size, opts.length, `opciones sin duplicar en ${it.id}`);
 }
 
-// ---- Banco de Carlos V (test web del 23/10): 60 de gramática, 9 de lectura, 9 de audición; abiertas y cerradas
-assert.equal(BANCO_CV.filter((q) => q.skill === "gramatica").length, 60);
-assert.equal(BANCO_CV.filter((q) => q.skill === "lectora").length, 9);
+// ---- Banco de Carlos V (test web del 26/10): 61 de gramática (11 en C2), 12 de lectura, 9 de audición
+assert.equal(BANCO_CV.filter((q) => q.skill === "gramatica").length, 61);
+assert.equal(BANCO_CV.filter((q) => q.skill === "lectora").length, 12);
 assert.equal(BANCO_CV.filter((q) => q.skill === "auditiva").length, 9);
-for (const lvl of ["A1", "A2", "B1", "B2", "C1", "C2"] as const) assert.equal(BANCO_CV.filter((q) => q.skill === "gramatica" && q.level === lvl).length, 10, `10 de gramática en ${lvl}`);
+for (const lvl of ["A1", "A2", "B1", "B2", "C1"] as const) assert.equal(BANCO_CV.filter((q) => q.skill === "gramatica" && q.level === lvl).length, 10, `10 de gramática en ${lvl}`);
 assert.ok(acepta(["A María no le gusta la pizza"], "a maría no le gusta la pizza."), "sin mayúsculas ni punto final");
 assert.ok(acepta(["la que", "la cual"], "  La   cual "), "alternativas de la hoja");
 assert.ok(!acepta(["más"], "mas"), "las tildes cuentan");
 assert.equal(normalizar("«Si tuviera más dinero, me compraría…»"), "si tuviera más dinero me compraría…");
-assert.equal(TAREAS_ESCRITAS.A.map((t) => t.level).join(), "A1,A2", "A1–A2: una tarea de cada nivel");
-assert.ok(TAREAS_ORALES.C2.length > 0, "C2 usa la tarea oral de C1");
+for (const lvl of ["A1", "A2", "B1", "B2", "C1", "C2"] as const) {
+  assert.ok(TAREAS_ESCRITAS[lvl].length > 0 && TAREAS_ORALES[lvl].length > 0, `tareas de expresión en ${lvl}`);
+  for (const t of TAREAS_ORALES[lvl]) assert.ok(t.segundos[0] < t.segundos[1], `tiempos de grabación de ${t.id}`);
+}
 for (const lvl of ["A1", "A2", "B1", "B2", "C1", "C2"] as const) {
   assert.ok(pool.some((i) => i.skill === "gramatica" && i.b === B[lvl]), `gramática en ${lvl}`);
   assert.ok(pool.some((i) => i.skill === "lectora" && i.b === B[lvl]), `lectora en ${lvl}`);

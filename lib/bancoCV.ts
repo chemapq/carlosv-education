@@ -1,12 +1,11 @@
 // ============================================================
-// Test de nivel de Carlos V (versión web, 23/10/2026): «Test Nivel español nuevo web.docx» y su
-// «Hoja de respuestas». Gramática A1–C2 (10 por nivel), comprensión lectora y auditiva (3 textos o
-// audios × 3 preguntas), tareas de expresión escrita y oral por tramo y rúbricas por nivel.
+// Test de nivel de Carlos V (versión web del 26/10/2026): «Test Nivel español nuevo web.docx» y su
+// «Hoja de respuestas». Gramática A1–C2 (10 por nivel, 11 en C2), comprensión lectora y auditiva por
+// bloques A1-A2 / B1-B2 / C1-C2 de 3 preguntas, tareas de expresión escrita y oral por nivel y rúbricas.
 // Preguntas cerradas (`options`, la primera es la correcta; el orden se mezcla) y abiertas (`accept`,
 // respuestas válidas según la hoja; se comparan sin mayúsculas ni signos de puntuación).
-// Ids 5000+: gramática 5001–5060, lectora 5101–5109, auditiva 5201–5209.
-// Nivel de lecturas y audios por tramo (A1-A2, B1-B2, C1-C2): la primera pregunta del nivel bajo y
-// el resto del alto; la dificultad real la ajusta la calibración con respuestas reales.
+// Ids 5000+: gramática 5001–5061, lectora 5101–5113, auditiva 5201–5209.
+// El orden y las reglas de paso del test están en lib/testEscalonado.ts.
 // ============================================================
 
 import { mezclar } from "./banco";
@@ -55,7 +54,8 @@ const GRAMATICA: Fuente[] = [
   { id: 5014, level: "A2", skill: "gramatica", instr: "Escribe el conector adecuado (pero, porque, por eso)", prompt: "«Estudió mucho para el examen de conducir; ____, aprobó a la primera.»", accept: ["por eso"] },
   { id: 5015, level: "A2", skill: "gramatica", instr: "Completa el hueco (comparativos)", prompt: "Esta película es ____ (más / tan) interesante que la que vimos la semana pasada.", accept: ["más"] },
   { id: 5016, level: "A2", skill: "gramatica", instr: T, prompt: "Esta mañana ____ a las siete, me he duchado y he desayunado.", ok: "me he levantado", mal: ["me levantaba", "me levanté", "me levanto"] },
-  { id: 5017, level: "A2", skill: "gramatica", instr: "La frase tiene un error. Escríbela corregida", prompt: "«Mañana voy a llamar a mi hermana para decirle que ven a cenar.»", accept: ["Mañana voy a llamar a mi hermana para decirle que venga a cenar"] },
+  // La hoja del 26/10 da «vengan», pero el sujeto es «mi hermana»: se acepta «venga» o la frase corregida.
+  { id: 5017, level: "A2", skill: "gramatica", instr: "La frase tiene un error. Escribe la palabra correcta o la frase corregida", prompt: "«Mañana voy a llamar a mi hermana para decirle que ven a cenar.»", accept: ["venga", "Mañana voy a llamar a mi hermana para decirle que venga a cenar"] },
   { id: 5018, level: "A2", skill: "gramatica", instr: "Completa el hueco (imperativo)", prompt: "(A un amigo) Por favor, ¡____ (cerrar) la puerta al salir!", accept: ["cierra"] },
   { id: 5019, level: "A2", skill: "gramatica", instr: T, prompt: "Cuando era pequeño, mis abuelos ____ en una casa de campo.", ok: "vivían", mal: ["vivieron", "han vivido", "vivirán"] },
   { id: 5020, level: "A2", skill: "gramatica", instr: "Escribe el verbo en infinitivo o gerundio", prompt: "Llevo dos años ____ (estudiar) español en la universidad.", accept: ["estudiando"] },
@@ -66,8 +66,9 @@ const GRAMATICA: Fuente[] = [
   { id: 5024, level: "B1", skill: "gramatica", instr: "Reescribe la oración empezando por «Ojalá»", context: "«Quiero que mañana no llueva en la excursión.»", prompt: "→ Ojalá mañana no ____ en la excursión.", accept: ["llueva"] },
   { id: 5025, level: "B1", skill: "gramatica", instr: "Completa el hueco (pasados)", prompt: "Ayer, mientras yo ____ (cocinar) la cena, sonó el teléfono.", accept: ["cocinaba"] },
   { id: 5026, level: "B1", skill: "gramatica", instr: T, prompt: "No estoy seguro de que este camino ____ el correcto hacia el hotel.", ok: "sea", mal: ["es", "fuera", "sería"] },
-  { id: 5027, level: "B1", skill: "gramatica", instr: "Corrige la correlación verbal y escribe la frase", prompt: "«Si tuviera más dinero, me compraré un coche nuevo este mes.»", accept: ["Si tuviera más dinero, me compraría un coche nuevo este mes"] },
-  { id: 5028, level: "B1", skill: "gramatica", instr: "Completa el hueco (valoración con subjuntivo)", prompt: "Es una pena que vosotras no ____ (poder) venir a la fiesta del sábado.", accept: ["podáis"] },
+  { id: 5027, level: "B1", skill: "gramatica", instr: "Corrige la oración y escríbela", prompt: "«Si tuviera más dinero, me compraré un coche nuevo este mes.»", accept: ["Si tuviera más dinero, me compraría un coche nuevo este mes"] },
+  // La hoja del 26/10 da «pudierais» (la fiesta ya pasó); «podáis» (aún no ha sido) también es correcta.
+  { id: 5028, level: "B1", skill: "gramatica", instr: "Completa el hueco (valoración con subjuntivo)", prompt: "Es una pena que vosotras no ____ (poder) venir a la fiesta del sábado.", accept: ["pudierais", "pudieseis", "podáis"] },
   { id: 5029, level: "B1", skill: "gramatica", instr: T, prompt: "Llamé a mi hermano para que me ____ a trasladar los muebles.", ok: "ayudara", mal: ["ayude", "ayuda", "ayudaría"] },
   { id: 5030, level: "B1", skill: "gramatica", instr: "Pasa la frase a estilo indirecto", context: "Juan dijo: «Llegaré tarde a la reunión».", prompt: "→ Juan dijo que ____ tarde a la reunión.", accept: ["llegaría"] },
   // ---- B2 ----
@@ -80,58 +81,65 @@ const GRAMATICA: Fuente[] = [
   { id: 5037, level: "B2", skill: "gramatica", instr: "Localiza el error y escribe la frase corregida", prompt: "«Aunque estudie mucho ayer, no me salió bien el examen.»", accept: ["Aunque estudié mucho ayer, no me salió bien el examen"] },
   { id: 5038, level: "B2", skill: "gramatica", instr: "Completa el hueco (relativo con preposición)", prompt: "La empresa para ____ trabajo está abriendo una nueva sede en México.", accept: ["la que", "la cual"] },
   { id: 5039, level: "B2", skill: "gramatica", instr: T, prompt: "Cuanto más practica el piano, ____ lo hace ante el público.", ok: "mejor", mal: ["más bien", "preferible", "mayor"] },
-  { id: 5040, level: "B2", skill: "gramatica", instr: "Transforma la frase: el sujeto es el mismo", context: "«Espero que (yo) apruebe el examen.»", prompt: "→ Espero ____ el examen.", accept: ["aprobar"] },
+  { id: 5040, level: "B2", skill: "gramatica", instr: "Reescribe la frase con «al + infinitivo»", context: "«Cuando salí, me encontré con Luis.»", prompt: "→ ____, me encontré con Luis.", accept: ["Al salir"] },
   // ---- C1 ----
   { id: 5041, level: "C1", skill: "gramatica", instr: T, prompt: "Por más que ____ explicárselo, se negó rotundamente a cambiar de opinión.", ok: "intentara", mal: ["intenté", "intentaba", "he intentado"] },
-  { id: 5042, level: "C1", skill: "gramatica", instr: H, prompt: "Aunque la situación era crítica, el director no perdió la ____ y tomó decisiones frías y bien calculadas. (Pista: mantener la calma)", accept: ["compostura", "calma", "cabeza"] },
+  { id: 5042, level: "C1", skill: "gramatica", instr: H, prompt: "Aunque la situación era crítica, el director no perdió los ____ y tomó decisiones frías y bien calculadas. (Pista: mantener la calma)", accept: ["nervios"] },
   { id: 5043, level: "C1", skill: "gramatica", instr: T, prompt: "El proyecto saldrá adelante, ____ que surja algún imprevisto de última hora.", ok: "a no ser", mal: ["dado", "con tal", "a pesar"] },
   { id: 5044, level: "C1", skill: "gramatica", instr: "Transforma la frase para dar énfasis al momento", context: "«Aprobó el examen y en ese momento lo celebró.»", prompt: "→ Fue entonces ____ celebró haber aprobado el examen.", accept: ["cuando"] },
   { id: 5045, level: "C1", skill: "gramatica", instr: H, prompt: "De haberlo ____ (saber) antes, te habría preparado la habitación de invitados.", accept: ["sabido"] },
   { id: 5046, level: "C1", skill: "gramatica", instr: T, prompt: "Nos recomendó que no hiciéramos comentarios imprudentes, no ____ a ofender a los anfitriones.", ok: "fuera", mal: ["sea", "vaya", "sería"] },
-  { id: 5047, level: "C1", skill: "gramatica", instr: "Corrige el uso incorrecto del gerundio y escribe la frase", prompt: "«El coche chocó contra el árbol, siendo trasladado el conductor al hospital dos horas después.»", accept: ["El coche chocó contra el árbol y el conductor fue trasladado al hospital dos horas después"] },
+  { id: 5047, level: "C1", skill: "gramatica", instr: "Transforma la frase (pista: «por») y escríbela entera", prompt: "«El coche chocó contra el árbol, siendo trasladado el conductor al hospital dos horas después.»", accept: ["El coche chocó contra el árbol, por lo que el conductor fue trasladado al hospital dos horas después", "El coche chocó contra el árbol por lo que el conductor fue trasladado al hospital dos horas después"] },
   { id: 5048, level: "C1", skill: "gramatica", instr: "Completa el hueco (preposición)", prompt: "Sus ideas no se corresponden ____ las acciones que realiza en su vida cotidiana.", accept: ["con"] },
   { id: 5049, level: "C1", skill: "gramatica", instr: T, prompt: "No es que no ____ ir a tu fiesta, es que justo ese fin de semana estoy fuera.", ok: "quiera", mal: ["quiero", "querré", "quise"] },
-  { id: 5050, level: "C1", skill: "gramatica", instr: "Reescribe con la locución «a tenor de»", context: "«Según lo que establece la ley actual, la medida no es aplicable.»", prompt: "→ A ____ de lo dispuesto en la ley, la medida no es aplicable.", accept: ["tenor"] },
+  { id: 5050, level: "C1", skill: "gramatica", instr: T, context: "«Según lo que establece la ley actual, la medida no es aplicable.»", prompt: "→ ____ la medida no es aplicable.", ok: "A tenor de lo dispuesto en la ley,", mal: ["Según de lo dispuesto en la ley,", "Con tenor de lo dispuesto en la ley,", "En cambio de lo dispuesto en la ley,"] },
   // ---- C2 ----
-  { id: 5051, level: "C2", skill: "gramatica", instr: T, prompt: "Se mostró tan arrogante que terminó por encender los ánimos de los presentes; su actitud fue del todo ____.", ok: "contumaz", mal: ["nimia", "extemporánea", "inoportuna"] },
-  { id: 5052, level: "C2", skill: "gramatica", instr: H, prompt: "A pesar de sus esfuerzos por disimularlo, la culpabilidad se le notaba a la ____.", accept: ["legua"] }, // la hoja daba alternativas dudosas para «a ____ de legua»: se usa la locución «a la legua»
+  { id: 5051, level: "C2", skill: "gramatica", instr: T, prompt: "Se mostró tan arrogante que terminó por encender los ánimos de los presentes; su actitud fue del todo ____.", ok: "contumaz", mal: ["nimia", "extemporánea", "oportuna"] },
+  { id: 5052, level: "C2", skill: "gramatica", instr: H, prompt: "A pesar de sus esfuerzos por disimularlo, la culpabilidad se le notaba a ____ legua.", accept: ["una"] },
   { id: 5053, level: "C2", skill: "gramatica", instr: T, prompt: "Hizo el trabajo con tanta celeridad que apenas le dio tiempo a reparar en los matices, de lo cual se deduce que obró de forma ____.", ok: "somera", mal: ["sesgada", "irrestricta", "pasmosa"] },
-  { id: 5054, level: "C2", skill: "gramatica", instr: H, prompt: "Llegaron a un acuerdo mutuo que puso fin al litigio, mas no sin que antes saltaran chispas en la negociación, bien que a la ____ las aguas volvieran a su cauce.", accept: ["postre"] },
+  { id: 5054, level: "C2", skill: "gramatica", instr: T, prompt: "Llegaron a un acuerdo mutuo que puso fin al litigio, mas no sin que antes saltaran chispas en la negociación, bien que ____, las aguas volvieran a su cauce.", ok: "a la postre", mal: ["al postre", "de segundas", "en últimas instancias"] },
   { id: 5055, level: "C2", skill: "gramatica", instr: T, prompt: "Sus declaraciones, lejos de amainar la tempestad, no hicieron sino echar más leña al fuego, de suerte que el conflicto cobró tintes ____.", ok: "inusitados", mal: ["baladíes", "fútiles", "inocuos"] },
   { id: 5056, level: "C2", skill: "gramatica", instr: "Transforma con la locución «si bien»", context: "«Aunque es verdad que la propuesta es arriesgada, no deja de ser interesante.»", prompt: "→ Si ____ cierto que la propuesta entraña riesgos, resulta interesante.", accept: ["bien es", "bien sea"] },
+  { id: 5061, level: "C2", skill: "gramatica", instr: "Elige la expresión correcta", prompt: "Los alumnos siguieron la explicación del profesor ____.", ok: "a pies juntillas", mal: ["de pe a pa", "a horcajadas", "entre pitos y flautas"] },
   { id: 5057, level: "C2", skill: "gramatica", instr: "Corrige el error de concordancia y escribe la frase", prompt: "«Le informó de que a la reunión asistirán el director junto con sus asesores.»", accept: ["Le informó de que a la reunión asistirá el director junto con sus asesores"] },
   { id: 5058, level: "C2", skill: "gramatica", instr: H, prompt: "No se le puede pedir más; ha demostrado una dedicación a prueba de ____ durante todo el proyecto.", accept: ["bomba"] },
-  { id: 5059, level: "C2", skill: "gramatica", instr: T, prompt: "No se puede dar por sentado que las negociaciones prosperen; todo depende de que la otra parte no se mantenga en sus ____.", ok: "trece", mal: ["cabales", "trancas", "casillas"] }, // «treceas» no existe
+  { id: 5059, level: "C2", skill: "gramatica", instr: T, prompt: "No se puede dar ____ que las negociaciones prosperen; todo depende de que la otra parte no se mantenga en sus ____.", ok: "por sentado / trece", mal: ["tontamente / cabales", "a lo loco / trazas", "por sabido / casillas"] },
   { id: 5060, level: "C2", skill: "gramatica", instr: "Escribe la forma reducida con participio", context: "«Cuando se hubieron analizado todas las propuestas, el tribunal emitió su fallo.»", prompt: "→ ____ todas las propuestas, el tribunal emitió su fallo.", accept: ["Analizadas"] },
 ];
 
-const LECTURA_A = "«Mi nombre es Elena y vivo en un apartamento pequeño en Madrid con mi perro Tobby. Todos los días camino por el parque cerca de mi casa y compro pan fresco en la panadería de la esquina. Los fines de semana me gusta visitar a mis abuelos en el campo y cocinar con ellos.»";
+const LECTURA_A1 = "«Mi nombre es Elena y vivo en un apartamento pequeño en Madrid con mi perro Tobby. Soy enfermera y trabajo en un hospital. Todos los días camino por el parque cerca de mi casa y compro pan fresco en la panadería de la esquina. Los fines de semana me gusta visitar a mis abuelos en el campo y cocinar con ellos.»";
+const LECTURA_A2 = "«¡Hola, Lucía! ¿Cómo estás? Te escribo desde Valencia, donde estoy pasando unos días maravillosos. El año pasado no pude viajar por el trabajo, así que este verano decidí tomarme unas buenas vacaciones. El fin de semana pasado visité el centro histórico, fui a la playa y probé una paella deliciosa en un restaurante junto al mar. Me encanta esta ciudad porque hay muchísimas opciones de ocio. El mes que viene voy a empezar un nuevo proyecto profesional en mi empresa, así que el próximo año planeo trasladarme a vivir aquí un tiempo. ¡Ojalá puedas venir a visitarme pronto! Un abrazo, Mateo»";
 const LECTURA_B = "«El turismo sostenible ha ganado relevancia en los últimos años como una alternativa consciente al turismo masivo. Esta modalidad busca minimizar el impacto ambiental y sociocultural en las comunidades locales, promoviendo el respeto por el entorno natural y fomentando el desarrollo económico de los pequeños comercios. Viajar de forma responsable implica informarse previamente sobre las costumbres locales y apoyar las iniciativas ecológicas de la zona.»";
 const LECTURA_C = "«La preservación de las lenguas minoritarias constituye uno de los desafíos socioculturales más apremiantes de la globalización. La paulatina desaparición de un idioma conlleva no solo la pérdida de un sistema lingüístico singular, sino también el desvanecimiento de la cosmovisión, memoria e identidad colectiva inherentes a su comunidad de hablantes. Garantizar su transmisión intergeneracional requiere políticas lingüísticas rigurosas y un compromiso firme por parte de las instituciones públicas.»";
 const P = "Escribe la palabra exacta que falta";
 const L = "Lee el texto y responde";
 
 const LECTURA: Fuente[] = [
-  { id: 5101, level: "A1", skill: "lectora", instr: L, text: LECTURA_A, prompt: "¿Con quién vive Elena en Madrid?", ok: "Con su perro Tobby.", mal: ["Con sus abuelos.", "Sola.", "Con sus hermanos."] },
-  { id: 5102, level: "A2", skill: "lectora", instr: P, text: LECTURA_A, prompt: "Elena compra pan fresco en la ____ de la esquina.", accept: ["panadería"] },
-  { id: 5103, level: "A2", skill: "lectora", instr: L, text: LECTURA_A, prompt: "¿Qué hace Elena los fines de semana?", ok: "Visita a sus abuelos y cocina con ellos.", mal: ["Trabaja en la ciudad.", "Viaja al extranjero.", "Se queda descansando en su casa."] },
+  // Bloque A1-A2: dos textos (carta de Elena, A1; carta de Mateo, A2); a cada alumno le toca uno al azar.
+  { id: 5101, level: "A1", skill: "lectora", instr: L, text: LECTURA_A1, prompt: "¿Con quién vive Elena en Madrid?", ok: "Con su perro Tobby.", mal: ["Con sus abuelos.", "Sola.", "Con sus hermanos."] },
+  { id: 5102, level: "A1", skill: "lectora", instr: P, text: LECTURA_A1, prompt: "Elena compra pan fresco en la ____ de la esquina.", accept: ["panadería"] },
+  { id: 5103, level: "A1", skill: "lectora", instr: L, text: LECTURA_A1, prompt: "¿Qué hace Elena los fines de semana?", ok: "Visita a sus abuelos y cocina con ellos.", mal: ["Trabaja en la ciudad.", "Viaja al extranjero.", "Se queda descansando en su casa."] },
+  { id: 5111, level: "A2", skill: "lectora", instr: L, text: LECTURA_A2, prompt: "¿Qué hizo Mateo el fin de semana pasado?", ok: "Visitó el centro histórico, fue a la playa y comió paella.", mal: ["Empezó un nuevo trabajo.", "Se mudó a un nuevo apartamento.", "Viajó a visitar a Lucía."] },
+  { id: 5112, level: "A2", skill: "lectora", instr: L, text: LECTURA_A2, prompt: "¿Por qué no viajó Mateo el año pasado?", ok: "Por motivos de trabajo.", mal: ["Porque estuvo enfermo.", "Porque no tenía dinero.", "Porque prefirió quedarse en casa."] },
+  { id: 5113, level: "A2", skill: "lectora", instr: L, text: LECTURA_A2, prompt: "¿Cuál es el proyecto futuro de Mateo para el próximo año?", ok: "Trasladarse a vivir a Valencia durante un tiempo.", mal: ["Cambiar de empresa.", "Abrir un restaurante en la playa.", "Tomarse unas vacaciones más largas."] },
+  // Bloque B1-B2
   { id: 5104, level: "B1", skill: "lectora", instr: L, text: LECTURA_B, prompt: "¿Cuál es el objetivo principal del turismo sostenible?", ok: "Minimizar el impacto ambiental y sociocultural en las comunidades.", mal: ["Reducir los costes de viaje para los turistas.", "Aumentar el número de hoteles de lujo en áreas rurales.", "Fomentar la construcción de grandes infraestructuras."] },
   { id: 5105, level: "B2", skill: "lectora", instr: P, text: LECTURA_B, prompt: "El turismo sostenible busca promover el desarrollo económico de los pequeños ____.", accept: ["comercios"] },
   { id: 5106, level: "B2", skill: "lectora", instr: L, text: LECTURA_B, prompt: "Según el texto, ¿qué exige viajar de forma responsable?", ok: "Informarse previamente sobre las costumbres locales e iniciativas ecológicas.", mal: ["Evitar el uso de transporte público durante el viaje.", "Reservar todas las actividades a través de agencias internacionales.", "Viajar únicamente durante las temporadas bajas."] },
+  // Bloque C1-C2
   { id: 5107, level: "C1", skill: "lectora", instr: L, text: LECTURA_C, prompt: "¿Qué consecuencia acarrea la pérdida de una lengua minoritaria según el autor?", ok: "El desvanecimiento de la cosmovisión e identidad colectiva de la comunidad.", mal: ["Únicamente un impacto menor en la literatura académica.", "La homogeneización automática del sistema educativo regional.", "El estancamiento del desarrollo económico de las zonas rurales."] },
-  { id: 5108, level: "C2", skill: "lectora", instr: P, text: LECTURA_C, prompt: "Garantizar la transmisión ____ requiere políticas lingüísticas rigurosas.", accept: ["intergeneracional"] },
+  { id: 5108, level: "C2", skill: "lectora", instr: "Escribe un sinónimo de la palabra entre comillas", text: LECTURA_C, prompt: "Garantizar la transmisión intergeneracional requiere «políticas» lingüísticas rigurosas.", accept: ["medidas"] },
   { id: 5109, level: "C2", skill: "lectora", instr: L, text: LECTURA_C, prompt: "Según el fragmento, ¿qué es indispensable para salvar estas lenguas?", ok: "Implementar políticas lingüísticas rigurosas y compromiso institucional.", mal: ["Promover el aislamiento cultural de las comunidades hablantes.", "Sustituir los sistemas de enseñanza tradicionales por plataformas digitales.", "Limitar el uso de lenguas mayoritarias en los medios de comunicación."] },
 ];
 
-// Audios (public/audio/cv/): A1-A2 y C1-C2 grabados por Carlos V; B1-B2 generado por Awakelab con su guion (voz
-// es-ES «Pablo» de Windows, 23/10) porque no llegó. Con src null el guion se leería con la voz del navegador.
+// Audios de Carlos V (public/audio/cv/, versión del 26/10). El guion queda por si el audio no carga (voz del navegador).
 const AUDIO_A: Audio = {
   src: "/audio/cv/a1-a2.mp3",
   rate: 0.85,
-  guion: "¡Hola! Me llamo Carlos y vivo en Valencia, una ciudad hermosa en la costa de España. De lunes a viernes me levanto a las siete de la mañana. Primero, tomo un café con leche y tostadas para desayunar. A las ocho y media salgo de casa y voy al trabajo en autobús. Trabajo en una librería pequeña en el centro de la ciudad. Me encanta mi trabajo porque me gusta mucho leer y hablar con los clientes. Por las tardes, después de trabajar, salgo a caminar por el parque o voy al supermercado a comprar comida. Los fines de semana son diferentes. Los sábados me gusta ir a la playa con mis amigos y comer una buena paella. ¿Y tú? ¿Qué haces los fines de semana?",
+  guion: "¡Hola! Me llamo Carlos y vivo en Valencia, una ciudad hermosa en la costa de España. De lunes a viernes me levanto a las siete de la mañana. Primero, tomo un café con leche y tostadas para desayunar. A las ocho y media salgo de casa y voy al trabajo en autobús. Trabajo en una librería pequeña en el centro de la ciudad. Me encanta mi trabajo porque me gusta mucho leer y hablar con los clientes. Por las tardes, después de trabajar, salgo a caminar por el parque o voy al supermercado a hacer la compra. Los fines de semana son diferentes. Los sábados me gusta ir a la playa con mis amigos y comer una buena paella. ¿Y tú? ¿Qué haces los fines de semana?",
 };
 const AUDIO_B: Audio = {
-  src: "/audio/cv/b1-b2.wav",
+  src: "/audio/cv/b1-b2.mp3",
   rate: 1,
   guion: "Hoy en día, el trabajo remoto se ha convertido en una opción cada vez más común para millones de personas. Sin embargo, trabajar desde casa no siempre es tan sencillo como parece. Por un lado, ofrece una enorme flexibilidad: nos permite ahorrar tiempo en desplazamientos, pasar más tiempo con la familia y gestionar nuestro propio horario. Pero, por otro lado, exige una gran autodisciplina. Muchos trabajadores confiesan que les cuesta establecer límites claros entre su vida laboral y su vida personal, lo que a menudo provoca estrés y agotamiento. Los expertos recomiendan crear una rutina diaria muy estructurada. Es fundamental habilitar un espacio de trabajo específico dentro del hogar y, sobre todo, aprender a desconectar los dispositivos electrónicos al finalizar la jornada. Al fin y al cabo, el equilibrio entre el rendimiento profesional y el bienestar personal es la clave del éxito en esta modalidad.",
 };
@@ -144,62 +152,82 @@ const E = "Escucha el audio y responde";
 
 const AUDICION: Fuente[] = [
   { id: 5201, level: "A1", skill: "auditiva", instr: E, audio: AUDIO_A, prompt: "¿Cómo va Carlos al trabajo todos los días?", ok: "En autobús.", mal: ["En tren.", "Caminando.", "En coche."] },
-  { id: 5202, level: "A2", skill: "auditiva", instr: P, audio: AUDIO_A, prompt: "Por las tardes, después de trabajar, Carlos va al parque o al ____ a comprar comida.", accept: ["supermercado"] },
+  { id: 5202, level: "A2", skill: "auditiva", instr: P, audio: AUDIO_A, prompt: "Por las tardes, después de trabajar, Carlos va al parque o al ____ a hacer la compra.", accept: ["supermercado"] },
   { id: 5203, level: "A2", skill: "auditiva", instr: E, audio: AUDIO_A, prompt: "¿Por qué le gusta a Carlos su trabajo en la librería?", ok: "Porque le gusta leer y hablar con los clientes.", mal: ["Porque está cerca de la playa.", "Porque gana mucho dinero.", "Porque trabaja pocas horas."] },
   { id: 5204, level: "B1", skill: "auditiva", instr: E, audio: AUDIO_B, prompt: "Según el audio, ¿cuál es uno de los principales inconvenientes del teletrabajo?", ok: "La dificultad para separar la vida personal de la laboral.", mal: ["El alto coste de los equipos electrónicos.", "La falta de comunicación con los jefes.", "El aumento de los desplazamientos diarios."] },
-  { id: 5205, level: "B2", skill: "auditiva", instr: P, audio: AUDIO_B, prompt: "Para evitar el agotamiento, los expertos recomiendan establecer una rutina estructurada y aprender a ____ los dispositivos al terminar la jornada.", accept: ["desconectar"] },
+  { id: 5205, level: "B2", skill: "auditiva", instr: "Termina la frase", audio: AUDIO_B, prompt: "Para evitar el agotamiento, los expertos recomiendan establecer una rutina estructurada y ____", accept: ["desconectar los dispositivos", "desconectar los dispositivos electrónicos", "aprender a desconectar los dispositivos", "aprender a desconectar los dispositivos electrónicos", "desconectar los dispositivos al finalizar la jornada", "aprender a desconectar los dispositivos electrónicos al finalizar la jornada"] },
   { id: 5206, level: "B2", skill: "auditiva", instr: E, audio: AUDIO_B, prompt: "¿Cuál es el objetivo principal que menciona el locutor al final de la grabación?", ok: "Encontrar un equilibrio entre la productividad y el bienestar.", mal: ["Aumentar las horas de trabajo para rendir más.", "Trabajar siempre desde oficinas compartidas.", "Ahorrar dinero en transporte público."] },
   { id: 5207, level: "C1", skill: "auditiva", instr: E, audio: AUDIO_C, prompt: "¿A qué se refiere el término «infoxicación» según el audio?", ok: "A la saturación provocada por el exceso de información disponible.", mal: ["A la proliferación de virus informáticos en las redes sociales.", "A la falta de tecnología en el ámbito académico.", "A la censura ejercida por los algoritmos en internet."] },
-  { id: 5208, level: "C2", skill: "auditiva", instr: P, audio: AUDIO_C, prompt: "El consumo de contenidos fragmentados fomenta un pensamiento de ____ gorda, incapaz de matizar los discursos.", accept: ["brocha"] },
+  { id: 5208, level: "C2", skill: "auditiva", instr: "Escribe la expresión exacta que completa la frase", audio: AUDIO_C, prompt: "El consumo de contenidos fragmentados fomenta un pensamiento de ____, incapaz de matizar los discursos.", accept: ["brocha gorda"] },
   { id: 5209, level: "C2", skill: "auditiva", instr: E, audio: AUDIO_C, prompt: "Según el autor, la lectura reposada y el rigor analítico son:", ok: "Elementos esenciales para preservar la salud de la democracia.", mal: ["Costumbres obsoletas que ya no tienen sentido en el siglo XXI.", "Metodologías exclusivas del ámbito universitario.", "Estrategias comerciales para vender más libros impresos."] },
 ];
 
 export const BANCO_CV: CVItem[] = [...GRAMATICA, ...LECTURA, ...AUDICION].map(item);
+const porId = new Map(BANCO_CV.map((q) => [q.id, q]));
+const ids = (...xs: number[]) => xs.map((x) => porId.get(x)!);
+
+// Bloques de lectura y audición (correo de Carlos V, 26/10): A1-A2, B1-B2, C1-C2, con 3 preguntas cada uno.
+// Lectura A1-A2 tiene dos textos: cada alumno recibe uno de los dos.
+export type Bloque = "A" | "B" | "C";
+export const BLOQUES: Bloque[] = ["A", "B", "C"];
+export const LECTURA_BLOQUES: Record<Bloque, CVItem[][]> = {
+  A: [ids(5101, 5102, 5103), ids(5111, 5112, 5113)],
+  B: [ids(5104, 5105, 5106)],
+  C: [ids(5107, 5108, 5109)],
+};
+export const AUDICION_BLOQUES: Record<Bloque, CVItem[][]> = {
+  A: [ids(5201, 5202, 5203)],
+  B: [ids(5204, 5205, 5206)],
+  C: [ids(5207, 5208, 5209)],
+};
+export const GRAMATICA_POR_NIVEL = (nivel: Cefr) => BANCO_CV.filter((q) => q.skill === "gramatica" && q.level === nivel);
 
 /** Respuesta abierta: igual a una válida sin mayúsculas, espacios de más ni signos de puntuación (las tildes cuentan). */
 export const normalizar = (s: string) =>
   s.toLocaleLowerCase("es").replace(/[.,;:¡!¿?«»"“”'()\[\]→—-]/g, " ").replace(/\s+/g, " ").trim();
 export const acepta = (validas: string[], dada: string) => validas.some((v) => normalizar(v) === normalizar(dada));
 
-// ---------------- Fase 2: tareas de expresión por tramo ----------------
-export type Tramo = "A" | "B1" | "B2" | "C1" | "C2";
-export const tramoDe = (nivel: string): Tramo => (nivel === "A1" || nivel === "A2" ? "A" : (nivel as Tramo));
-
+// ---------------- Fase 2: tareas de expresión por nivel ----------------
+// Correo de Carlos V (26/10): tras gramática, lectura y audición se asigna un nivel provisional y solo se
+// muestra UNA tarea escrita y UNA oral de ese nivel. Si el nivel tiene dos tareas, se elige una al azar.
 export type TareaEscrita = { id: string; level: Cefr; titulo: string; consigna: string; palabras: [number, number] };
-// A1–A2: siempre una de cada nivel. Resto de tramos: una de las dos al azar.
-export const TAREAS_ESCRITAS: Record<Tramo, TareaEscrita[]> = {
-  A: [
-    { id: "E-A1", level: "A1", titulo: "Postal desde el viaje", consigna: "Escribe una postal a un amigo contándole: ¿En qué ciudad estás y cómo es? ¿Qué tiempo hace hoy? ¿Qué vas a visitar esta tarde y qué comida típica has probado?", palabras: [40, 60] },
-    { id: "E-A2", level: "A2", titulo: "Correo a tu familia de acogida", consigna: "Escribe un correo a tu nueva familia de acogida: ¿A qué te dedicas y cómo es tu rutina diaria? ¿Qué hiciste el pasado fin de semana? ¿Qué aficiones tienes y qué te gustaría hacer con ellos?", palabras: [80, 110] },
-  ],
+export const TAREAS_ESCRITAS: Record<Cefr, TareaEscrita[]> = {
+  A1: [{ id: "E-A1", level: "A1", titulo: "Postal desde el viaje", consigna: "Escribe una postal a un amigo contándole: ¿En qué ciudad estás y cómo es? ¿Qué tiempo hace hoy? ¿Qué vas a visitar esta tarde?", palabras: [40, 60] }],
+  A2: [{ id: "E-A2", level: "A2", titulo: "Correo a tu familia de acogida", consigna: "Escribe un correo a tu nueva familia de acogida: ¿A qué te dedicas y cómo es tu rutina diaria? ¿Qué hiciste el pasado fin de semana? ¿Qué aficiones tienes y qué te gustaría hacer con ellos?", palabras: [70, 80] }],
   B1: [
-    { id: "E-B1-1", level: "B1", titulo: "Correo a un amigo sobre un problema", consigna: "Escribe a un amigo contándole un imprevisto en un viaje o salida: ¿Qué ocurrió exactamente y cuándo? ¿Cómo lo solucionaste y quién te ayudó? ¿Qué le recomiendas hacer si le pasa algo parecido?", palabras: [120, 150] },
-    { id: "E-B1-2", level: "B1", titulo: "Comentario en un foro de salud", consigna: "Escribe un comentario en un foro sobre hábitos saludables: ¿Qué haces en tu día a día para cuidarte? ¿Qué dificultades tienes para comer bien o hacer ejercicio? ¿Qué consejos le darías a un principiante?", palabras: [130, 160] },
+    { id: "E-B1-1", level: "B1", titulo: "Correo a un amigo sobre un problema", consigna: "Escribe a un amigo contándole un imprevisto en un viaje o salida: ¿Qué ocurrió exactamente y cuándo? ¿Cómo lo solucionaste y quién te ayudó? ¿Qué le recomiendas hacer si le pasa algo parecido?", palabras: [100, 120] },
+    { id: "E-B1-2", level: "B1", titulo: "Comentario en un foro de salud", consigna: "Escribe un comentario en un foro sobre hábitos saludables: ¿Qué haces en tu día a día para cuidarte? ¿Qué dificultades tienes para comer bien o hacer ejercicio? ¿Qué consejos le darías a un principiante?", palabras: [120, 150] },
   ],
   B2: [
-    { id: "E-B2-1", level: "B2", titulo: "Carta de reclamación", consigna: "Escribe una carta formal a una empresa por un servicio contratado que no cumplió lo prometido: ¿Qué fallos específicos tuvo el servicio? ¿Qué perjuicios te causó? ¿Qué solución concreta pides y en qué plazo?", palabras: [180, 210] },
-    { id: "E-B2-2", level: "B2", titulo: "Artículo sobre tecnología y jóvenes", consigna: "Escribe un artículo para una revista escolar sobre las pantallas en jóvenes: ¿Qué ventajas e inconvenientes tiene el uso de móviles en clase y en casa? ¿Cómo afecta a sus relaciones sociales? ¿Qué reglas propones para un uso responsable?", palabras: [200, 240] },
+    { id: "E-B2-1", level: "B2", titulo: "Carta de reclamación", consigna: "Escribe una carta formal a una empresa por un servicio contratado que no cumplió lo prometido: ¿Qué fallos específicos tuvo el servicio? ¿Qué perjuicios te causó? ¿Qué solución concreta pides y en qué plazo?", palabras: [150, 180] },
+    { id: "E-B2-2", level: "B2", titulo: "Artículo sobre tecnología y jóvenes", consigna: "Escribe un artículo para una revista escolar sobre las pantallas en jóvenes: ¿Qué ventajas e inconvenientes tiene el uso de móviles en clase y en casa? ¿Cómo afecta a sus relaciones sociales? ¿Qué reglas propones para un uso responsable?", palabras: [150, 180] },
   ],
   C1: [
-    { id: "E-C1-1", level: "C1", titulo: "Propuesta de sostenibilidad", consigna: "Redacta una propuesta laboral para reducir el uso de plásticos en tu empresa: ¿Cuál es el problema actual en las oficinas? ¿Qué medidas y alternativas concretas propones? ¿Cómo convencerías a los empleados para colaborar?", palabras: [250, 300] },
-    { id: "E-C1-2", level: "C1", titulo: "Artículo sobre la vida en los barrios", consigna: "Escribe un artículo de opinión sobre la transformación de los barrios céntricos por el turismo: ¿Cómo afecta el aumento de precios a los vecinos de siempre? ¿Cómo cambia el comercio local? ¿Qué equilibrio propones entre turismo y vida vecinal?", palabras: [280, 320] },
+    { id: "E-C1-1", level: "C1", titulo: "Propuesta de sostenibilidad", consigna: "Redacta una propuesta laboral para reducir el uso de plásticos en tu empresa: ¿Cuál es el problema actual en las oficinas? ¿Qué medidas y alternativas concretas propones? ¿Cómo convencerías a los empleados para colaborar?", palabras: [180, 220] },
+    { id: "E-C1-2", level: "C1", titulo: "Artículo sobre la vida en los barrios", consigna: "Escribe un artículo de opinión sobre la transformación de los barrios céntricos por el turismo: ¿Cómo afecta el aumento de precios a los vecinos de siempre? ¿Cómo cambia el comercio local? ¿Qué equilibrio propones entre turismo y vida vecinal?", palabras: [180, 220] },
   ],
   C2: [
-    { id: "E-C2-1", level: "C2", titulo: "Columna sobre la cultura del envío inmediato", consigna: "Escribe una columna de opinión sobre las compras con entrega en pocas horas: ¿Cómo afecta esta inmediatez a nuestra paciencia y hábitos de consumo? ¿Qué impacto laboral y ambiental tiene en las ciudades? ¿Qué reflexión planteas ante este estilo de vida?", palabras: [350, 450] },
-    { id: "E-C2-2", level: "C2", titulo: "Ensayo sobre el teletrabajo y la desconexión", consigna: "Redacta un texto de análisis sobre los límites del teletrabajo: ¿Qué problemas surgen cuando se confunde el espacio laboral con el personal? ¿Por qué es difícil la desconexión digital? ¿Qué modelo propones para equilibrar eficiencia y bienestar?", palabras: [400, 500] },
+    { id: "E-C2-1", level: "C2", titulo: "Columna sobre la cultura del envío inmediato", consigna: "Escribe una columna de opinión sobre las compras con entrega en pocas horas: ¿Cómo afecta esta inmediatez a nuestra paciencia y hábitos de consumo? ¿Qué impacto laboral y ambiental tiene en las ciudades? ¿Qué reflexión planteas ante este estilo de vida?", palabras: [200, 250] },
+    { id: "E-C2-2", level: "C2", titulo: "Ensayo sobre el teletrabajo y la desconexión", consigna: "Redacta un texto de análisis sobre los límites del teletrabajo: ¿Qué problemas surgen cuando se confunde el espacio laboral con el personal? ¿Por qué es difícil la desconexión digital? ¿Qué modelo propones para equilibrar eficiencia y bienestar?", palabras: [200, 250] },
   ],
 };
 
-export type TareaOral = { id: string; level: Cefr; titulo: string; consigna: string; puntos?: string[]; imagenes?: { src: string; alt: string; nombre: string }[] };
-// Grabación de 1 a 3 minutos, sin preparación. El test no trae tarea C2: se usa la de C1.
-export const TAREAS_ORALES: Record<Tramo, TareaOral[]> = {
-  A: [
-    { id: "O-A-1", level: "A2", titulo: "Tu lugar de trabajo o estudio", consigna: "Describe brevemente tu lugar de trabajo o estudio habitual: qué actividades realizas allí normalmente y cómo es el ambiente." },
-    { id: "O-A-2", level: "A1", titulo: "Preséntate", consigna: "Preséntate brevemente: tu nombre, nacionalidad, profesión, familia y gustos personales." },
-  ],
+// Grabación sin preparación. `segundos` = [mínimo, máximo] del documento de Carlos V. C2 usa la tarea de C1 (no trae una propia).
+export type TareaOral = { id: string; level: Cefr; titulo: string; consigna: string; segundos: [number, number]; puntos?: string[]; imagenes?: { src: string; alt: string; nombre: string }[] };
+const ORAL_A: TareaOral[] = [
+  { id: "O-A-1", level: "A2", titulo: "Tu lugar de trabajo o estudio", consigna: "Describe brevemente tu lugar de trabajo o estudio habitual: qué actividades realizas allí normalmente y cómo es el ambiente.", segundos: [60, 180] },
+  { id: "O-A-2", level: "A1", titulo: "Preséntate", consigna: "Preséntate brevemente: tu nombre, nacionalidad, profesión, familia y gustos personales.", segundos: [60, 180] },
+];
+const ORAL_C: TareaOral[] = [
+  { id: "O-C1-1", level: "C1", titulo: "El móvil en el aula", consigna: "«Los teléfonos móviles deberían estar prohibidos por completo en las escuelas y universidades durante las horas lectivas.»", segundos: [180, 240], puntos: ["¿Estás a favor o en contra y por qué?", "¿Qué aspectos positivos y negativos tiene el móvil como herramienta educativa?", "Expón tu postura de forma argumentada."] },
+  { id: "O-C1-2", level: "C1", titulo: "Turismo masivo y ciudades", consigna: "«El turismo masivo perjudica la calidad de vida de los residentes locales y destruye la identidad de las ciudades.»", segundos: [180, 240], puntos: ["¿Hasta qué punto estás de acuerdo?", "¿Cuáles son los principales beneficios económicos y las desventajas sociales del turismo?", "Argumenta tu respuesta."] },
+];
+export const TAREAS_ORALES: Record<Cefr, TareaOral[]> = {
+  A1: ORAL_A,
+  A2: ORAL_A,
   B1: [
     {
-      id: "O-B1-1", level: "B1", titulo: "Describe una imagen", consigna: "Elige una de las dos imágenes y descríbela.",
+      id: "O-B1-1", level: "B1", titulo: "Describe una imagen", consigna: "Elige una de las dos imágenes y descríbela.", segundos: [60, 180],
       puntos: ["¿Qué ves en la imagen?", "¿Qué están haciendo las personas?", "¿Cómo van vestidas?"],
       // Imágenes generadas por Awakelab (el test pedía imágenes que no llegaron).
       imagenes: [
@@ -209,16 +237,12 @@ export const TAREAS_ORALES: Record<Tramo, TareaOral[]> = {
     },
   ],
   B2: [
-    { id: "O-B2-1", level: "B2", titulo: "Un imprevisto en un viaje", consigna: "Recuerda un viaje o una actividad en la que surgió un problema o imprevisto importante.", puntos: ["¿Qué ocurrió exactamente y dónde te encontrabas?", "¿Cómo reaccionaste y qué hiciste para resolver la situación?", "¿Qué aprendiste de esa experiencia para el futuro?"] },
-    { id: "O-B2-2", level: "B2", titulo: "Mensaje al propietario del apartamento", consigna: "Has alquilado un apartamento para tus vacaciones y, al llegar, no se corresponde con las fotos y faltan servicios básicos (agua caliente o internet). Graba un mensaje de voz al propietario.", puntos: ["Explica con detalle los problemas que has encontrado.", "Expresa tu malestar y cómo te afecta en tus planes.", "Propón una solución inmediata o exige una compensación."] },
+    { id: "O-B2-1", level: "B2", titulo: "Un imprevisto en un viaje", consigna: "Recuerda un viaje o una actividad en la que surgió un problema o imprevisto importante.", segundos: [120, 180], puntos: ["¿Qué ocurrió exactamente y dónde te encontrabas?", "¿Cómo reaccionaste y qué hiciste para resolver la situación?", "¿Qué aprendiste de esa experiencia para el futuro?"] },
+    { id: "O-B2-2", level: "B2", titulo: "Mensaje al propietario del apartamento", consigna: "Has alquilado un apartamento para tus vacaciones y, al llegar, no se corresponde con las fotos y faltan servicios básicos (agua caliente o internet). Graba un mensaje de voz al propietario.", segundos: [120, 180], puntos: ["Explica con detalle los problemas que has encontrado.", "Expresa tu malestar y cómo te afecta en tus planes.", "Propón una solución inmediata o exige una compensación."] },
   ],
-  C1: [
-    { id: "O-C1-1", level: "C1", titulo: "El móvil en el aula", consigna: "«Los teléfonos móviles deberían estar prohibidos por completo en las escuelas y universidades durante las horas lectivas.»", puntos: ["¿Estás a favor o en contra y por qué?", "¿Qué aspectos positivos y negativos tiene el móvil como herramienta educativa?", "Expón tu postura de forma argumentada."] },
-    { id: "O-C1-2", level: "C1", titulo: "Turismo masivo y ciudades", consigna: "«El turismo masivo perjudica la calidad de vida de los residentes locales y destruye la identidad de las ciudades.»", puntos: ["¿Hasta qué punto estás de acuerdo?", "¿Cuáles son los principales beneficios económicos y las desventajas sociales del turismo?", "Argumenta tu respuesta."] },
-  ],
-  C2: [],
+  C1: ORAL_C,
+  C2: ORAL_C,
 };
-TAREAS_ORALES.C2 = TAREAS_ORALES.C1;
 
 // Rúbricas de Carlos V (hoja de respuestas): escala 0 no apto · 1-2 apto · 3 excelente.
 export type Descriptores = [string, string, string]; // [0, 1-2, 3]
