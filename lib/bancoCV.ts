@@ -48,7 +48,8 @@ const GRAMATICA: Fuente[] = [
   { id: 5009, level: "A1", skill: "gramatica", instr: T, context: "— ¿Dónde está la farmacia?", prompt: "— Está ____ del supermercado, a la derecha.", ok: "al lado", mal: ["lejos", "entre", "dentro"] },
   { id: 5010, level: "A1", skill: "gramatica", instr: "Completa el hueco (presente habitual)", prompt: "Todos los días yo ____ (tomar) un café por la mañana.", accept: ["tomo"] },
   // ---- A2 ----
-  { id: 5011, level: "A2", skill: "gramatica", instr: T, prompt: "Ayer no vine a clase porque ____ un dolor de cabeza muy fuerte.", ok: "tuve", mal: ["he tenido", "tenía", "tendré"] },
+  // 27/10: la correcta pasa a ser «tuvo»; la frase va en tercera persona para que lo sea.
+  { id: 5011, level: "A2", skill: "gramatica", instr: T, prompt: "Ayer Marta no vino a clase porque ____ un dolor de cabeza muy fuerte.", ok: "tuvo", mal: ["ha tenido", "tenía", "tendrá"] },
   { id: 5012, level: "A2", skill: "gramatica", instr: H, prompt: "El año pasado, mis amigos ____ (viajar) a Perú durante las vacaciones de verano.", accept: ["viajaron"] },
   { id: 5013, level: "A2", skill: "gramatica", instr: T, context: "— ¿Has visto a Marta hoy?", prompt: "— No, no ____ he visto.", ok: "la", mal: ["le", "se", "ella"] },
   { id: 5014, level: "A2", skill: "gramatica", instr: "Escribe el conector adecuado (pero, porque, por eso)", prompt: "«Estudió mucho para el examen de conducir; ____, aprobó a la primera.»", accept: ["por eso"] },
@@ -60,7 +61,8 @@ const GRAMATICA: Fuente[] = [
   { id: 5019, level: "A2", skill: "gramatica", instr: T, prompt: "Cuando era pequeño, mis abuelos ____ en una casa de campo.", ok: "vivían", mal: ["vivieron", "han vivido", "vivirán"] },
   { id: 5020, level: "A2", skill: "gramatica", instr: "Escribe el verbo en infinitivo o gerundio", prompt: "Llevo dos años ____ (estudiar) español en la universidad.", accept: ["estudiando"] },
   // ---- B1 ----
-  { id: 5021, level: "B1", skill: "gramatica", instr: T, prompt: "Si mañana hace buen tiempo, ____ de excursión a la montaña.", ok: "saldremos", mal: ["saldríamos", "salgamos", "saliendo"] },
+  // 27/10: la anterior («Si mañana hace buen tiempo, saldremos…») era de A2.
+  { id: 5021, level: "B1", skill: "gramatica", instr: T, prompt: "Cuando ____ buen tiempo, saldremos de excursión.", ok: "haga", mal: ["hacía", "hubiera", "hará"] },
   { id: 5022, level: "B1", skill: "gramatica", instr: H, prompt: "Mi médico me ha recomendado que ____ (hacer) más ejercicio todas las semanas.", accept: ["haga"] },
   { id: 5023, level: "B1", skill: "gramatica", instr: T, prompt: "Le pedí al camarero que me ____ un vaso de agua.", ok: "trajera", mal: ["trae", "traerá", "traiga"] },
   { id: 5024, level: "B1", skill: "gramatica", instr: "Reescribe la oración empezando por «Ojalá»", context: "«Quiero que mañana no llueva en la excursión.»", prompt: "→ Ojalá mañana no ____ en la excursión.", accept: ["llueva"] },
@@ -121,7 +123,7 @@ const LECTURA: Fuente[] = [
   { id: 5103, level: "A1", skill: "lectora", instr: L, text: LECTURA_A1, prompt: "¿Qué hace Elena los fines de semana?", ok: "Visita a sus abuelos y cocina con ellos.", mal: ["Trabaja en la ciudad.", "Viaja al extranjero.", "Se queda descansando en su casa."] },
   { id: 5111, level: "A2", skill: "lectora", instr: L, text: LECTURA_A2, prompt: "¿Qué hizo Mateo el fin de semana pasado?", ok: "Visitó el centro histórico, fue a la playa y comió paella.", mal: ["Empezó un nuevo trabajo.", "Se mudó a un nuevo apartamento.", "Viajó a visitar a Lucía."] },
   { id: 5112, level: "A2", skill: "lectora", instr: L, text: LECTURA_A2, prompt: "¿Por qué no viajó Mateo el año pasado?", ok: "Por motivos de trabajo.", mal: ["Porque estuvo enfermo.", "Porque no tenía dinero.", "Porque prefirió quedarse en casa."] },
-  { id: 5113, level: "A2", skill: "lectora", instr: L, text: LECTURA_A2, prompt: "¿Cuál es el proyecto futuro de Mateo para el próximo año?", ok: "Trasladarse a vivir a Valencia durante un tiempo.", mal: ["Cambiar de empresa.", "Abrir un restaurante en la playa.", "Tomarse unas vacaciones más largas."] },
+  { id: 5113, level: "A2", skill: "lectora", instr: L, text: LECTURA_A2, prompt: "¿Qué piensa hacer Mateo el mes que viene?", ok: "Empezar un proyecto profesional.", mal: ["Abrir un restaurante en la playa.", "Tomarse unas vacaciones más largas.", "Ir a un restaurante."] },
   // Bloque B1-B2
   { id: 5104, level: "B1", skill: "lectora", instr: L, text: LECTURA_B, prompt: "¿Cuál es el objetivo principal del turismo sostenible?", ok: "Minimizar el impacto ambiental y sociocultural en las comunidades.", mal: ["Reducir los costes de viaje para los turistas.", "Aumentar el número de hoteles de lujo en áreas rurales.", "Fomentar la construcción de grandes infraestructuras."] },
   { id: 5105, level: "B2", skill: "lectora", instr: P, text: LECTURA_B, prompt: "El turismo sostenible busca promover el desarrollo económico de los pequeños ____.", accept: ["comercios"] },
@@ -136,7 +138,7 @@ const LECTURA: Fuente[] = [
 const AUDIO_A: Audio = {
   src: "/audio/cv/a1-a2.mp3",
   rate: 0.85,
-  guion: "¡Hola! Me llamo Carlos y vivo en Valencia, una ciudad hermosa en la costa de España. De lunes a viernes me levanto a las siete de la mañana. Primero, tomo un café con leche y tostadas para desayunar. A las ocho y media salgo de casa y voy al trabajo en autobús. Trabajo en una librería pequeña en el centro de la ciudad. Me encanta mi trabajo porque me gusta mucho leer y hablar con los clientes. Por las tardes, después de trabajar, salgo a caminar por el parque o voy al supermercado a hacer la compra. Los fines de semana son diferentes. Los sábados me gusta ir a la playa con mis amigos y comer una buena paella. ¿Y tú? ¿Qué haces los fines de semana?",
+  guion: "¡Hola! Me llamo Carla y vivo en Valencia, una ciudad hermosa en la costa de España. De lunes a viernes me levanto a las siete de la mañana. Primero, tomo un café con leche y tostadas para desayunar. A las ocho y media salgo de casa y voy al trabajo en autobús. Trabajo en una librería pequeña en el centro de la ciudad. Me encanta mi trabajo porque me gusta mucho leer y hablar con los clientes. Por las tardes, después de trabajar, salgo a caminar por el parque o voy al supermercado a hacer la compra. Los fines de semana son diferentes. Los sábados me gusta ir a la playa con mis amigos y comer una buena paella. ¿Y tú? ¿Qué haces los fines de semana?",
 };
 const AUDIO_B: Audio = {
   src: "/audio/cv/b1-b2.mp3",
@@ -151,9 +153,9 @@ const AUDIO_C: Audio = {
 const E = "Escucha el audio y responde";
 
 const AUDICION: Fuente[] = [
-  { id: 5201, level: "A1", skill: "auditiva", instr: E, audio: AUDIO_A, prompt: "¿Cómo va Carlos al trabajo todos los días?", ok: "En autobús.", mal: ["En tren.", "Caminando.", "En coche."] },
-  { id: 5202, level: "A2", skill: "auditiva", instr: P, audio: AUDIO_A, prompt: "Por las tardes, después de trabajar, Carlos va al parque o al ____ a hacer la compra.", accept: ["supermercado"] },
-  { id: 5203, level: "A2", skill: "auditiva", instr: E, audio: AUDIO_A, prompt: "¿Por qué le gusta a Carlos su trabajo en la librería?", ok: "Porque le gusta leer y hablar con los clientes.", mal: ["Porque está cerca de la playa.", "Porque gana mucho dinero.", "Porque trabaja pocas horas."] },
+  { id: 5201, level: "A1", skill: "auditiva", instr: E, audio: AUDIO_A, prompt: "¿Cómo va Carla al trabajo todos los días?", ok: "En autobús.", mal: ["En tren.", "Caminando.", "En coche."] },
+  { id: 5202, level: "A2", skill: "auditiva", instr: P, audio: AUDIO_A, prompt: "Por las tardes, después de trabajar, Carla va al parque o al ____ a hacer la compra.", accept: ["supermercado"] },
+  { id: 5203, level: "A2", skill: "auditiva", instr: E, audio: AUDIO_A, prompt: "¿Por qué le gusta a Carla su trabajo en la librería?", ok: "Porque le gusta leer y hablar con los clientes.", mal: ["Porque está cerca de la playa.", "Porque gana mucho dinero.", "Porque trabaja pocas horas."] },
   { id: 5204, level: "B1", skill: "auditiva", instr: E, audio: AUDIO_B, prompt: "Según el audio, ¿cuál es uno de los principales inconvenientes del teletrabajo?", ok: "La dificultad para separar la vida personal de la laboral.", mal: ["El alto coste de los equipos electrónicos.", "La falta de comunicación con los jefes.", "El aumento de los desplazamientos diarios."] },
   { id: 5205, level: "B2", skill: "auditiva", instr: "Termina la frase", audio: AUDIO_B, prompt: "Para evitar el agotamiento, los expertos recomiendan establecer una rutina estructurada y ____", accept: ["desconectar los dispositivos", "desconectar los dispositivos electrónicos", "aprender a desconectar los dispositivos", "aprender a desconectar los dispositivos electrónicos", "desconectar los dispositivos al finalizar la jornada", "aprender a desconectar los dispositivos electrónicos al finalizar la jornada"] },
   { id: 5206, level: "B2", skill: "auditiva", instr: E, audio: AUDIO_B, prompt: "¿Cuál es el objetivo principal que menciona el locutor al final de la grabación?", ok: "Encontrar un equilibrio entre la productividad y el bienestar.", mal: ["Aumentar las horas de trabajo para rendir más.", "Trabajar siempre desde oficinas compartidas.", "Ahorrar dinero en transporte público."] },
