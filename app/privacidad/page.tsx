@@ -4,7 +4,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { useI18n } from "@/lib/i18n";
 
-// Texto legal de Escuela de Idiomas Carlos V (versión final, 29/10). Va literal y solo en español:
+// Texto legal de Escuela de Idiomas Carlos V (versión V4 revisada por su asesoría, 30/10). Va literal y solo en español:
 // cualquier cambio lo decide Carlos V como responsable del tratamiento.
 type Bloque = { t?: string; p?: string[]; li?: [string, string][] };
 
@@ -28,7 +28,6 @@ const POLITICA: Bloque[] = [
       ["", "Datos de cuenta (nombre, email, teléfono, idioma)."],
       ["", "Tu objetivo de aprendizaje, resultados de evaluaciones e historial de progreso."],
       ["Grabación de voz en test.carlosveducation.es:", "Se registra tu voz para evaluar tu expresión oral. Esta grabación tiene un fin estrictamente evaluativo y no constituye un dato biométrico, ya que no se utiliza para identificar al alumno, sino para calificar su nivel de idioma."],
-      ["", "En el caso de certificación, y solo con tu consentimiento explícito (categoría especial, art. 9 RGPD): tu documento de identidad y una imagen de tu rostro para verificar tu identidad. El cotejo facial se realiza en tu propio dispositivo; solo se guarda la foto de referencia y un resumen del cotejo, sin enviar datos biométricos a terceros."],
       ["", "Si reservas un curso, los datos de reserva y pago son recabados y gestionados directamente por la pasarela de pagos PayPal."],
     ],
   },
@@ -37,15 +36,14 @@ const POLITICA: Bloque[] = [
     p: ["La finalidad del tratamiento de los datos corresponde a la gestión integral de tu aprendizaje y la comunicación contigo. Específicamente, utilizamos tus datos para:"],
     li: [
       ["", "Evaluar tu nivel de español, orientarte, recomendarte cursos y gestionar tu reserva."],
-      ["", "Verificar tu identidad durante los procesos de certificación."],
       ["", "Enviarte información comercial sobre productos y/o servicios relativos a EICV, utilizando estadísticas, análisis y segmentación para adecuarlos a tus necesidades."],
-      ["Uso de Inteligencia Artificial (IA):", "Durante la prueba en test.carlosveducation.es, se realiza una precorrección asistida por inteligencia artificial utilizando la tecnología de Anthropic (proveedor ubicado en EE. UU.). Los datos procesados para esta precorrección, incluidas las respuestas y la grabación de voz, se envían de forma estrictamente anonimizada. En ningún caso se transfiere tu nombre, email ni ningún otro dato personal identificativo a este proveedor."],
+      ["Uso de Inteligencia Artificial (IA):", "Durante la realización de la prueba de nivel se utiliza tecnología de inteligencia artificial proporcionada por Anthropic para realizar una precorrección de las respuestas de los alumnos. Para ello, se remiten al proveedor las respuestas escritas y las transcripciones de las pruebas orales, sin incluir directamente el nombre ni el correo electrónico del alumno. No se remiten las grabaciones de voz. Dado que el contenido de las respuestas puede incluir datos personales, este tratamiento se realiza a través de un proveedor que actúa como subencargado del tratamiento, con las garantías contractuales y de protección de datos correspondientes. La intervención de Anthropic puede implicar transferencias internacionales de datos a Estados Unidos."],
       ["Intervención de Awakelab, S.L.:", "Para la prestación de los servicios tecnológicos contratados, Escuela de Idiomas Carlos V, S.L. cuenta con Awakelab, S.L. como encargado del tratamiento, de conformidad con el artículo 28 del RGPD. Awakelab trata los datos personales por cuenta de Escuela de Idiomas Carlos V, S.L., siguiendo sus instrucciones documentadas y exclusivamente para las finalidades vinculadas a la prestación de los servicios contratados, sin utilizarlos para fines propios. Su intervención comprende las operaciones de tratamiento necesarias para el funcionamiento, mantenimiento y soporte de las plataformas y herramientas tecnológicas contratadas, en los términos establecidos en el correspondiente contrato de encargo del tratamiento. Awakelab podrá recurrir a otros proveedores que actúen como subencargados del tratamiento, previa autorización del responsable y con sujeción a las garantías exigidas por el RGPD."],
     ],
   },
   {
     t: "Legitimación",
-    p: ["La base legal para el tratamiento de los datos es el consentimiento explícito de las personas interesadas para el registro en la plataforma, la realización de pruebas de nivel, el tratamiento de datos para certificación y el envío de comunicaciones comerciales. Asimismo, el tratamiento está legitimado por la ejecución del contrato de prestación de servicios educativos (LMS)."],
+    p: ["La base legal principal para el tratamiento de los datos vinculados al registro en la plataforma, la realización de pruebas de nivel y el uso del LMS es la ejecución del contrato de prestación de servicios educativos. Por otro lado, la base legal para el envío de comunicaciones comerciales es el consentimiento explícito de las personas interesadas."],
   },
   {
     t: "Almacenamiento y conservación de datos",
@@ -54,7 +52,7 @@ const POLITICA: Bloque[] = [
   {
     t: "Comunicación de datos",
     p: [
-      "Con carácter general, no se comunicarán los datos personales a terceros, salvo obligación legal o necesidad estricta para la prestación del servicio. Entre estas excepciones se encuentran las comunicaciones a Cuerpos de Seguridad del Estado o Juzgados, la pasarela de pagos PayPal (para la gestión de cobros) y el envío de datos anonimizados al proveedor de IA Anthropic (EE. UU.) para la evaluación de nivel, garantizando que no se transmite información que te identifique.",
+      "Con carácter general, no se comunicarán los datos personales a terceros, salvo obligación legal o necesidad estricta para la prestación del servicio. Entre estas excepciones se encuentran las comunicaciones a Cuerpos de Seguridad del Estado o Juzgados, y a la pasarela de pagos PayPal (para la gestión de cobros).",
       "El acceso a los datos personales por parte de Awakelab, S.L., en su condición de encargado del tratamiento, se realiza por cuenta de Escuela de Idiomas Carlos V, S.L. y no constituye una comunicación de datos a terceros, de conformidad con el artículo 28 del RGPD.",
     ],
   },
