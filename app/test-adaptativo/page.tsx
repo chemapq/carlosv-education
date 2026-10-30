@@ -62,7 +62,7 @@ export default function TestAdaptativoPage() {
   // Informe del 23/10: ¿llegada prevista a España? y, si sí, la fecha estimada (planificar grupos presenciales).
   const [llegada, setLlegada] = useState<boolean | null>(null);
   const [fechaLlegada, setFechaLlegada] = useState("");
-  // Consentimiento de voz e IA (datos biométricos), obligatorio para todos antes de empezar (informe 23/10, 2.4.A).
+  // Consentimiento de voz e IA, obligatorio para todos antes de empezar (informe 23/10, 2.4.A).
   const [consentVoz, setConsentVoz] = useState(false);
   const menor = esMenor(person.birthDate);
   // Menor de 14 sin enlace de su colegio (p. ej. en la feria): test sin datos personales ni grabación de voz;
