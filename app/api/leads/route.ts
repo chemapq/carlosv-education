@@ -12,7 +12,7 @@ type Lead = {
   email?: string;
   phone?: string;
   country?: string;
-  originCountry?: string; // país de origen (informe 23/10); country = país de residencia
+  originCountry?: string; // nacionalidad (antes «país de origen», 11/11); country = país de residencia
   birthDate?: string;
   level?: string;
   grammarPercent?: number;

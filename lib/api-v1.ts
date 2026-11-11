@@ -59,7 +59,7 @@ with l as (
          coalesce(u.profile->>'lastName', l.last_name) as apellidos,
          coalesce(nullif(u.phone, ''), l.phone) as telefono,
          coalesce(u.profile->>'country', l.country) as pais,
-         coalesce(u.profile->>'originCountry', l.origin_country) as pais_origen,
+         coalesce(u.profile->>'originCountry', l.origin_country) as nacionalidad,
          coalesce(u.profile->>'birthDate', l.birth_date) as fecha_nacimiento,
          u.profile->>'objective' as objetivo,
          u.profile->>'perfil' as perfil,
@@ -87,7 +87,8 @@ const alumno = (r: Record<string, unknown>) => ({
   apellidos: r.apellidos ?? null,
   telefono: r.telefono ?? null,
   pais: r.pais ?? null, // país de residencia
-  pais_origen: r.pais_origen ?? null,
+  nacionalidad: r.nacionalidad ?? null,
+  pais_origen: r.nacionalidad ?? null, // obsoleto desde el 11/11: mismo valor que nacionalidad, para no romper a quien ya lo lea
   fecha_nacimiento: r.fecha_nacimiento ?? null,
   objetivo: r.objetivo ?? null,
   perfil: r.perfil ?? null,

@@ -42,5 +42,5 @@ Autenticación: `Authorization: Bearer <ZOHO_API_KEY>`. Las fotos del proctoring
 - Fase 2 en `/produccion`: tareas escritas y orales por tramo, grabación de 1 a 3 minutos, pre-corrección con las rúbricas de Carlos V (`lib/correccion.ts`) y validación docente en `/docente` (rol `docente`, lo crea el superadmin en `/admin`).
 - Audios para Zoho: `GET /api/v1/audios`, `GET /api/v1/audios/{id}` y `DELETE` para confirmar; sin confirmar se borran a los 7 días.
 - Banco asistido por IA: `/docente` → Banco de preguntas; solo lo aprobado entra en el test (`/api/banco`).
-- Formulario: país de origen, llegada prevista a España, consentimiento de voz e IA; QR del aula con `utm_*` en `/admin`; botón de soporte técnico (`/api/v1/soporte`).
+- Formulario: nacionalidad, llegada prevista a España, consentimiento de voz e IA; QR del aula con `utm_*` en `/admin`; botón de soporte técnico (`/api/v1/soporte`).
 
