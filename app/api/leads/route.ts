@@ -3,6 +3,7 @@ import { query } from "@/lib/pg";
 import { currentUser } from "@/lib/auth";
 import { registrarEvaluacion, idZohoValido, MOTIVOS_GRUPO } from "@/lib/db";
 import { esMenor } from "@/lib/edad";
+import { SEXOS } from "@/lib/paises";
 
 export const runtime = "nodejs";
 
@@ -12,6 +13,7 @@ type Lead = {
   email?: string;
   phone?: string;
   country?: string;
+  sex?: string; // mujer | hombre | no_indica (12/11, para no duplicar en el CRM)
   originCountry?: string; // nacionalidad (antes «país de origen», 11/11); country = país de residencia
   birthDate?: string;
   level?: string;
@@ -77,8 +79,8 @@ export async function POST(req: Request) {
   const stage = lead.stage === "result" ? "result" : "start";
   try {
     await query(
-      `insert into leads (name, last_name, email, phone, country, birth_date, level, "grammarPercent", pronunciation, goals, lang, stage, from_agency, group_reason, arrival_planned, arrival_date, utm, origin_country)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15, $16, $17::jsonb, $18)`,
+      `insert into leads (name, last_name, email, phone, country, birth_date, level, "grammarPercent", pronunciation, goals, lang, stage, from_agency, group_reason, arrival_planned, arrival_date, utm, origin_country, sexo)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15, $16, $17::jsonb, $18, $19)`,
       [
         txt(lead.name),
         txt(lead.lastName),
@@ -98,6 +100,7 @@ export async function POST(req: Request) {
         lead.arrivalPlanned ? fecha(lead.arrivalDate) : null,
         utmDe(lead.utm),
         txt(lead.originCountry, 80),
+        SEXOS.find((s) => s === lead.sex) ?? null,
       ]
     );
     // Con sesión el resultado lo registra /api/profile (verificado); aquí solo el test anónimo.

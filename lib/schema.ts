@@ -137,6 +137,8 @@ alter table leads add column if not exists arrival_planned boolean;
 alter table leads add column if not exists arrival_date text;
 alter table leads add column if not exists utm jsonb;
 alter table leads add column if not exists origin_country text;
+-- 12/11: sexo (mujer | hombre | no_indica), para no duplicar alumnos en el CRM.
+alter table leads add column if not exists sexo text;
 
 -- Incidencias técnicas del botón de soporte (informe 23/10, 2.4.B): las lee sistemas, no el profesorado.
 -- Validación docente de la fase 2 (Zoho ve los cambios en /api/v1/evaluaciones?desde=).

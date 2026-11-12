@@ -6,6 +6,7 @@ import Link from "next/link";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Prospeccion } from "@/components/Prospeccion";
 import { useI18n } from "@/lib/i18n";
+import { SelectPais, SelectSexo } from "@/components/CamposPersona";
 import { esMenor } from "@/lib/edad";
 import { useAuth } from "@/lib/useAuth";
 import type { Depth } from "@/lib/adaptive";
@@ -17,7 +18,7 @@ export default function EmpezarPage() {
 
   const [step, setStep] = useState<"prospect" | "register">("prospect");
   const [profile, setProfile] = useState<{ objective: string; depth: Depth; text: string } | null>(null);
-  const [form, setForm] = useState({ name: "", lastName: "", email: "", phone: "", country: "", originCountry: "", birthDate: "", password: "" });
+  const [form, setForm] = useState({ name: "", lastName: "", email: "", phone: "", country: "", originCountry: "", sex: "", birthDate: "", password: "" });
   const [consent, setConsent] = useState(false);
   // Al principio, como pidió CV: ¿grupo o agencia? (B2B no recibe cursos ni pago) y, si sí, para qué.
   const [fromAgency, setFromAgency] = useState<boolean | null>(null);
@@ -83,8 +84,9 @@ export default function EmpezarPage() {
               <input required type="email" placeholder={req(t("test.field.email"))} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
               <input required type="tel" placeholder={req(t("test.field.phone"))} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
               <div className="grid gap-3 sm:grid-cols-2">
-                <input required placeholder={req(t("test.field.country"))} value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
-                <input required placeholder={req(t("test.field.originCountry"))} value={form.originCountry} onChange={(e) => setForm({ ...form, originCountry: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
+                <SelectPais label={req(t("test.field.country"))} value={form.country} onChange={(v) => setForm({ ...form, country: v })} className="w-full rounded-xl border border-[var(--color-line)] bg-white px-3 py-2.5 outline-none focus:border-brand" />
+                <SelectPais label={req(t("test.field.originCountry"))} value={form.originCountry} onChange={(v) => setForm({ ...form, originCountry: v })} className="w-full rounded-xl border border-[var(--color-line)] bg-white px-3 py-2.5 outline-none focus:border-brand" />
+                <SelectSexo label={req(t("test.field.sex"))} value={form.sex} onChange={(v) => setForm({ ...form, sex: v })} className="w-full rounded-xl border border-[var(--color-line)] bg-white px-3 py-2.5 outline-none focus:border-brand" />
                 <label className="block text-sm">
                   <span className="mb-1 block text-ink-soft">{req(t("test.field.birthDate"))}</span>
                   <input required type="date" max={new Date().toISOString().slice(0, 10)} value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />

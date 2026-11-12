@@ -51,6 +51,7 @@ with l as (
          (array_agg(arrival_date order by ts desc) filter (where arrival_date is not null))[1] as arrival_date,
          (array_agg(utm order by ts desc) filter (where utm is not null))[1] as utm,
          (array_agg(origin_country order by ts desc) filter (where origin_country is not null))[1] as origin_country,
+         (array_agg(sexo order by ts desc) filter (where sexo is not null))[1] as sexo,
          max(ts) as ts
   from leads where email is not null and email <> '' group by lower(email)
 ), base as (
@@ -60,6 +61,7 @@ with l as (
          coalesce(nullif(u.phone, ''), l.phone) as telefono,
          coalesce(u.profile->>'country', l.country) as pais,
          coalesce(u.profile->>'originCountry', l.origin_country) as nacionalidad,
+         coalesce(u.profile->>'sexo', l.sexo) as sexo,
          coalesce(u.profile->>'birthDate', l.birth_date) as fecha_nacimiento,
          u.profile->>'objective' as objetivo,
          u.profile->>'perfil' as perfil,
@@ -88,6 +90,7 @@ const alumno = (r: Record<string, unknown>) => ({
   telefono: r.telefono ?? null,
   pais: r.pais ?? null, // país de residencia
   nacionalidad: r.nacionalidad ?? null,
+  sexo: r.sexo ?? null,
   pais_origen: r.nacionalidad ?? null, // obsoleto desde el 11/11: mismo valor que nacionalidad, para no romper a quien ya lo lea
   fecha_nacimiento: r.fecha_nacimiento ?? null,
   objetivo: r.objetivo ?? null,

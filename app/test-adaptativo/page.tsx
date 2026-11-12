@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { useI18n } from "@/lib/i18n";
+import { SelectPais, SelectSexo } from "@/components/CamposPersona";
 import { esMenor } from "@/lib/edad";
 import { useAuth } from "@/lib/useAuth";
 import { tr } from "@/lib/adaptiveI18n";
@@ -55,7 +56,7 @@ export default function TestAdaptativoPage() {
     } catch {}
     queueMicrotask(() => setIdZoho(valido));
   }, []);
-  const [person, setPerson] = useState({ name: "", lastName: "", email: "", phone: "", country: "", originCountry: "", birthDate: "" });
+  const [person, setPerson] = useState({ name: "", lastName: "", email: "", phone: "", country: "", originCountry: "", sex: "", birthDate: "" });
   const [fromAgency, setFromAgency] = useState<boolean | null>(null);
   const [groupReason, setGroupReason] = useState("");
   const [consent, setConsent] = useState(false);
@@ -69,7 +70,7 @@ export default function TestAdaptativoPage() {
   // el resultado solo se ve en pantalla. La expresión la hará con el enlace de su colegio o agencia.
   const [anonimoMenor, setAnonimoMenor] = useState(false);
   const datosOk =
-    (["name", "lastName", "phone", "country", "originCountry", "birthDate"] as const).every((k) => person[k].trim()) &&
+    (["name", "lastName", "phone", "country", "originCountry", "sex", "birthDate"] as const).every((k) => person[k].trim()) &&
     /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(person.email.trim()) &&
     fromAgency !== null &&
     (!fromAgency || !!groupReason) &&
@@ -254,18 +255,25 @@ export default function TestAdaptativoPage() {
                     ["lastName", t("test.field.lastName"), "text", true],
                     ["email", t("test.field.email"), "email", true],
                     ["phone", t("test.field.phone"), "tel", true],
-                    ["country", t("test.field.country"), "text", true],
-                    ["originCountry", t("test.field.originCountry"), "text", true],
+                    ["country", t("test.field.country"), "pais", true],
+                    ["originCountry", t("test.field.originCountry"), "pais", true],
+                    ["sex", t("test.field.sex"), "sexo", true],
                     ["birthDate", t("test.field.birthDate"), "date", true],
                   ] as const).map(([k, label, type, req]) => (
                     <label key={k} className="text-sm">
                       <span className="mb-1 block text-ink-soft">{req ? `${label} (${t("form.required")})` : label}</span>
-                      <input
-                        type={type}
-                        value={person[k]}
-                        onChange={(e) => setPerson((p) => ({ ...p, [k]: e.target.value }))}
-                        className="w-full rounded-xl border border-[var(--color-line)] bg-white px-3 py-2 outline-none focus:border-brand"
-                      />
+                      {type === "pais" ? (
+                        <SelectPais label={label} value={person[k]} onChange={(v) => setPerson((p) => ({ ...p, [k]: v }))} />
+                      ) : type === "sexo" ? (
+                        <SelectSexo label={label} value={person[k]} onChange={(v) => setPerson((p) => ({ ...p, [k]: v }))} />
+                      ) : (
+                        <input
+                          type={type}
+                          value={person[k]}
+                          onChange={(e) => setPerson((p) => ({ ...p, [k]: e.target.value }))}
+                          className="w-full rounded-xl border border-[var(--color-line)] bg-white px-3 py-2 outline-none focus:border-brand"
+                        />
+                      )}
                     </label>
                   ))}
                 </div>
