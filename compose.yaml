@@ -20,6 +20,8 @@ services:
         required: false
     networks: [default, boxes-db]
     restart: unless-stopped
+    mem_limit: 512m
+    pids_limit: 200
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/salud"]
       interval: 60s
