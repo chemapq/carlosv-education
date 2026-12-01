@@ -20,6 +20,7 @@ export type Persona = {
   menor: boolean;
   participante_id: string | null;
   activo: boolean;
+  token_hash?: string | null; // la cookie lleva un trozo: un enlace nuevo invalida las sesiones abiertas
 };
 export type Programa = {
   id: string;
@@ -446,7 +447,11 @@ export async function personasDe(pid: string) {
 /** CSV para el profesor y CVE: una fila por participante con su estado (sin datos de salud). */
 export async function csvPrograma(pid: string): Promise<string> {
   const filas = await estadoParticipantes(pid);
-  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  // Un valor que empieza por = + - @ (o tabulador) se abriría como fórmula en Excel: se antepone una comilla.
+  const esc = (v: unknown) => {
+    const s = String(v ?? "");
+    return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
+  };
   const cab = ["Participante", "Email", "Menor", "Estado", "Documentos validados", "Documentos obligatorios", "Pagado (EUR)", "Total (EUR)", "Vencido (EUR)", "Salud completada", "Pendientes"];
   const lineas = filas.map((f) =>
     [f.nombre, f.email, f.menor ? "sí" : "no", f.semaforo, f.docs.validados, f.docs.obligatorios, f.pagos.pagado.toFixed(2), f.pagos.total.toFixed(2), f.pagos.vencido.toFixed(2), f.salud.completa ? "sí" : "no", f.pendientes.join(" | ")].map(esc).join(";")

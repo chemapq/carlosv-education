@@ -12,8 +12,12 @@ import { grupoActivo, personaPorId, type Persona } from "./datos";
 export const COOKIE_GRUPO = "cve_grupo";
 const DURACION = 60 * 60 * 24 * 60; // 60 días
 
+// La cookie lleva el id y un trozo del hash del enlace vigente: si CVE genera un enlace nuevo
+// (porque el anterior se filtró) o da de baja a la persona, las sesiones ya abiertas dejan de valer.
+const huella = (p: Persona) => (p.token_hash ?? "").slice(0, 16);
+
 export function ponerCookie(res: NextResponse, p: Persona) {
-  res.cookies.set(COOKIE_GRUPO, firmarDatos({ pid: p.id }, DURACION), {
+  res.cookies.set(COOKIE_GRUPO, firmarDatos({ pid: p.id, v: huella(p) }, DURACION), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
@@ -28,8 +32,10 @@ export function quitarCookie(res: NextResponse) {
 
 /** La persona del enlace, si sigue activa y su programa no está archivado. */
 export async function personaActual(req: Request): Promise<Persona | null> {
-  const d = leerFirmado<{ pid: string }>(readCookie(req, COOKIE_GRUPO));
-  return d?.pid ? personaPorId(d.pid) : null;
+  const d = leerFirmado<{ pid: string; v?: string }>(readCookie(req, COOKIE_GRUPO));
+  if (!d?.pid || !d.v) return null;
+  const p = await personaPorId(d.pid);
+  return p && huella(p) === d.v ? p : null;
 }
 
 /** CVE = cuenta admin o superadmin de la app. */

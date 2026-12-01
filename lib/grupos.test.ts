@@ -84,9 +84,16 @@ reiniciarEsquema();
   assert.equal(sg.length, 1);
   assert.equal(sg[0].alergias, "Frutos secos");
 
-  // CSV sin datos de salud.
+  // CSV sin datos de salud y sin fórmulas ejecutables.
+  await anadirPersona(p.id, { rol: "participante", nombre: "=HYPERLINK(\"http://x\")" });
   const csv = await csvPrograma(p.id);
   assert.ok(csv.includes("Ana García") && !csv.includes("Frutos secos"));
+  assert.ok(csv.includes(`"'=HYPERLINK(""http://x"")"`), "la fórmula queda como texto");
+
+  // Un enlace nuevo cambia el hash al que va atada la cookie (las sesiones viejas caen).
+  const antes = (await personaPorId(mary.persona.id))!.token_hash;
+  await regenerarEnlace(p.id, mary.persona.id);
+  assert.notEqual((await personaPorId(mary.persona.id))!.token_hash, antes);
 
   // Altas: abiertas sin fecha de cierre; cerradas al pasar la fecha.
   assert.equal(altasAbiertas((await actualizarPrograma(p.id, { cierre_altas: "2999-01-01" }))!), true);
