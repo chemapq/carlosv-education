@@ -136,7 +136,7 @@ function Seccion({ titulo, children, extra }: { titulo: string; children: ReactN
 function PanelProfesor({ d, t, lang, recargar }: P) {
   const [filtro, setFiltro] = useState<"todos" | "pendientes" | "vencidos">("todos");
   const [buscar, setBuscar] = useState("");
-  const parts = d.participantes ?? [];
+  const parts = useMemo(() => d.participantes ?? [], [d.participantes]);
   const lista = useMemo(
     () =>
       parts.filter(
