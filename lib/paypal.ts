@@ -27,7 +27,7 @@ async function token(): Promise<string> {
 }
 
 export type Pedido = {
-  producto: "certificado_nivel" | "reserva_curso";
+  producto: "certificado_nivel" | "reserva_curso" | "grupo_plazo"; // grupo_plazo: gestor de grupos (detalle: programa, participante, plazo)
   importe: number; // euros, calculado en el servidor
   descripcion: string;
   idZoho?: string | null;

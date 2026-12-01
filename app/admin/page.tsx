@@ -5,6 +5,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/useAuth";
 import { QrPanel, SoportePanel } from "@/components/AdminExtra";
+import { EnlaceGrupos } from "@/components/grupos/EnlaceAdmin";
 
 type AdminUser = { id: string; email: string; name?: string; role: string; createdAt: string; result?: { level?: string } };
 type ServiceItem = { id: string; name: string; price: number; active: boolean };
@@ -66,6 +67,7 @@ export default function AdminPage() {
           </button>
         ))}
       </div>
+      <EnlaceGrupos />
 
       {tab === "users" ? <UsersPanel isSuper={isSuper} /> : tab === "pricing" ? <PricingPanel /> : tab === "qr" ? <QrPanel /> : <SoportePanel />}
     </Shell>

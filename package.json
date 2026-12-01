@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start -p 3018",
     "lint": "eslint",
-    "test": "tsx lib/cat.test.ts && tsx lib/nivelFinal.test.ts && tsx lib/api-v1.test.ts && tsx lib/map.test.ts && tsx lib/paypal.test.ts && tsx lib/fase2.test.ts && tsx lib/testEscalonado.test.ts"
+    "test": "tsx lib/cat.test.ts && tsx lib/nivelFinal.test.ts && tsx lib/api-v1.test.ts && tsx lib/map.test.ts && tsx lib/paypal.test.ts && tsx lib/fase2.test.ts && tsx lib/testEscalonado.test.ts && tsx lib/grupos.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.110.0",

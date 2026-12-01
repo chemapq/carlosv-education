@@ -62,8 +62,27 @@ export function verifySession(token: string | null): { uid: string; role: Role }
   }
 }
 
+/** Firma cualquier dato con el mismo secreto (la usa el acceso por enlace del gestor de grupos). */
+export function firmarDatos(datos: object, segundos: number): string {
+  const payload = b64u(JSON.stringify({ ...datos, exp: Date.now() + segundos * 1000 }));
+  return `${payload}.${sign(payload)}`;
+}
+
+export function leerFirmado<T>(token: string | null): T | null {
+  if (!token || !token.includes(".")) return null;
+  const [payload, sig] = token.split(".");
+  const expected = sign(payload);
+  if (sig.length !== expected.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  try {
+    const data = JSON.parse(unb64u(payload));
+    return data.exp && data.exp > Date.now() ? (data as T) : null;
+  } catch {
+    return null;
+  }
+}
+
 // ---------- Cookies ----------
-function readCookie(req: Request, name: string): string | null {
+export function readCookie(req: Request, name: string): string | null {
   const c = req.headers.get("cookie") || "";
   const m = c.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
   return m ? decodeURIComponent(m[1]) : null;
