@@ -85,15 +85,69 @@ const Pago = {
   properties: {
     id: { type: "string", description: "ID del pedido en PayPal" },
     pasarela: { type: "string", example: "paypal" },
-    producto: { type: "string", enum: ["certificado_nivel", "reserva_curso"] },
+    producto: { type: "string", enum: ["certificado_nivel", "reserva_curso", "grupo_plazo"], description: "grupo_plazo: plazo de un viaje del gestor de grupos" },
     estado: { type: "string", example: "pagado" },
     importe: { type: "number", example: 9.9 },
     moneda: { type: "string", example: "EUR" },
     id_zoho: { type: ["string", "null"] },
     email: { type: ["string", "null"], description: "Se borra a los 30 días si no tiene cuenta" },
-    detalle: { type: "object", description: "Reserva: curso, sede, semanas, inicio, matricula" },
+    detalle: { type: "object", description: "Reserva: curso, sede, semanas, inicio, matricula. Gestor de grupos (grupo_plazo): programa, participante (id de /grupos/participantes) y plazo" },
     creado: { type: "string", format: "date-time" },
     pagado: { type: "string", format: "date-time" },
+  },
+};
+
+const Programa = {
+  type: "object",
+  description: "Gestor de grupos: un viaje de un colegio",
+  properties: {
+    id: { type: "string", format: "uuid" },
+    id_zoho: { type: ["string", "null"], description: "El ID de la ficha de Zoho, si Zoho lo guardó con PUT /grupos/programas/{id}/zoho" },
+    codigo: { type: "string", description: "Código de la landing pública" },
+    nombre: { type: "string" },
+    colegio: { type: "string" },
+    destino: { type: "string" },
+    fecha_inicio: { type: ["string", "null"], format: "date" },
+    fecha_fin: { type: ["string", "null"], format: "date" },
+    cierre_altas: { type: ["string", "null"], format: "date", description: "Hasta cuándo se dan de alta o de baja participantes" },
+    estado: { type: "string", enum: ["borrador", "abierto", "cerrado", "archivado"] },
+    participantes: { type: "integer", description: "Participantes activos" },
+    clave_inscripcion: { type: ["string", "null"], example: "ABCD-2345", description: "Clave con la que alumnos y familias se registran en url_registro (vale con el programa abierto y antes del cierre)" },
+    url_registro: { type: "string", format: "uri" },
+    url_landing: { type: ["string", "null"], format: "uri", description: "Solo si la landing está publicada" },
+    creado: { type: "string", format: "date-time" },
+    actualizado: { type: "string", format: "date-time" },
+  },
+};
+
+const Participante = {
+  type: "object",
+  description: "Gestor de grupos: un participante del viaje (el lead). Nunca incluye datos de salud ni ficheros.",
+  properties: {
+    id: { type: "string", format: "uuid" },
+    programa_id: { type: "string", format: "uuid" },
+    programa_id_zoho: { type: ["string", "null"] },
+    programa: { type: "string", description: "Nombre del programa" },
+    nombre: { type: "string" },
+    email: { type: ["string", "null"], description: "Del participante (o de su cuenta). Los menores sin acceso propio no tienen" },
+    menor: { type: "boolean" },
+    con_cuenta: { type: "boolean", description: "Entra con su propia cuenta" },
+    familia: {
+      type: ["object", "null"],
+      description: "Contacto de la familia (madre, padre o tutor). En menores es el contacto del lead",
+      properties: { nombre: { type: ["string", "null"] }, email: { type: ["string", "null"] }, con_cuenta: { type: "boolean" } },
+    },
+    baja: { type: "boolean", description: "Dado de baja del viaje" },
+    semaforo: { type: ["string", "null"], enum: ["verde", "ambar", "rojo", null], description: "verde: todo en orden; ambar: falta algo sin vencer; rojo: algo vencido o rechazado. null si está de baja" },
+    pendientes: { type: "array", items: { type: "string" }, description: "Lo que le falta, en texto" },
+    documentos: {
+      type: ["object", "null"],
+      properties: { obligatorios: { type: "integer" }, validados: { type: "integer" }, pendientes_de_revisar: { type: "integer" }, rechazados: { type: "integer" }, vencidos: { type: "integer" } },
+    },
+    pagos: { type: ["object", "null"], properties: { total: { type: "number" }, pagado: { type: "number" }, vencido: { type: "number" }, moneda: { type: "string", example: "EUR" } } },
+    salud_completada: { type: ["boolean", "null"], description: "Ficha de salud completada con consentimiento (el contenido no sale de la app)" },
+    alta: { type: "string", format: "date-time" },
+    actualizado: { type: "string", format: "date-time", description: "Cambia con la baja, la cuenta, cada documento, cada pago y la ficha de salud" },
   },
 };
 
@@ -116,12 +170,13 @@ const SPEC = {
     title: "Evaluador de nivel · Carlos V — API para Zoho",
     version: "1.0.0",
     description:
-      "Zoho consulta a demanda los alumnos del evaluador y su histórico de niveles, y marca quién es B2B. La app no escribe en Zoho. " +
+      "Zoho consulta a demanda los alumnos del evaluador y su histórico de niveles, y marca quién es B2B. " +
+      "Del gestor de grupos consulta los programas (viajes) y sus participantes (los leads), y guarda en cada programa el ID de su ficha. La app no escribe en Zoho. " +
       "Importación incremental recomendada: guardar la mayor fecha recibida y pedir ?desde= con ella.",
   },
   servers: [{ url: "/api/v1" }],
   security: [{ clave: [] }],
-  components: { securitySchemes: { clave: { type: "http", scheme: "bearer", description: "Clave entregada por Awakelab" } }, schemas: { Alumno, Evaluacion } },
+  components: { securitySchemes: { clave: { type: "http", scheme: "bearer", description: "Clave entregada por Awakelab" } }, schemas: { Alumno, Evaluacion, Programa, Participante } },
   paths: {
     "/alumnos": {
       get: {
@@ -210,6 +265,36 @@ const SPEC = {
         summary: "Incidencias técnicas del botón de soporte, en orden (para sistemas)",
         parameters: paginado,
         responses: { "200": { description: "OK" }, ...r401 },
+      },
+    },
+    "/grupos/programas": {
+      get: {
+        tags: ["Gestor de grupos"],
+        summary: "Programas (viajes) nuevos o con cambios",
+        parameters: paginado,
+        responses: { "200": { description: "OK", content: { "application/json": { schema: lista(Programa) } } }, ...r401, "404": { description: "Gestor de grupos no activo en este entorno" } },
+      },
+    },
+    "/grupos/programas/{id}/zoho": {
+      put: {
+        tags: ["Gestor de grupos"],
+        summary: "Guardar en el programa el ID de la ficha de Zoho (oportunidad o presupuesto de grupo)",
+        description: "Con null se quita. Después, /grupos/participantes?programa=<ID de Zoho> filtra por ese ID.",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { type: "object", required: ["id_zoho"], properties: { id_zoho: { type: ["string", "null"], pattern: "^[A-Za-z0-9_.-]{1,64}$" } } } } },
+        },
+        responses: { "200": { description: "Guardado" }, "400": { description: "Datos no válidos" }, "404": { description: "No existe" }, ...r401 },
+      },
+    },
+    "/grupos/participantes": {
+      get: {
+        tags: ["Gestor de grupos"],
+        summary: "Participantes (los leads del gestor) nuevos o con cambios: alta, baja, cuenta, documentos, pagos o salud",
+        description: "Los pagos uno a uno están en /pagos (producto grupo_plazo, detalle.participante = id).",
+        parameters: [...paginado, { name: "programa", in: "query", schema: { type: "string" }, description: "Solo los de este programa (nuestro id o su ID de Zoho)" }],
+        responses: { "200": { description: "OK", content: { "application/json": { schema: lista(Participante) } } }, ...r401, "404": { description: "Gestor de grupos no activo en este entorno" } },
       },
     },
     "/evaluaciones": {

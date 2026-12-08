@@ -4,9 +4,12 @@ import { usarBaseDePrueba, query } from "./pg";
 import { reiniciarEsquema } from "./grupos/esquema";
 import {
   actualizarPrograma, altasAbiertas, anadirPersona, anadirPlazo, anadirRequisito, bajaPersona, crearPrograma, csvPrograma, estadoParticipantes,
-  guardarSalud, leerLineas, listarProgramas, pagoManual, personaPorId, personaPorToken, programaPublico, purgarPrograma, regenerarEnlace,
-  registrarDocumento, revisarDocumento, saludDelGrupo,
+  guardarSalud, leerLineas, listarProgramas, pagoManual, personaPorId, personaPorToken, personasDeCuenta, programaPorClave, programaPublico,
+  purgarPrograma, regenerarEnlace, registrarDocumento, renovarClave, revisarDocumento, saludDelGrupo,
 } from "./grupos/datos";
+import { altaStaff, registrar } from "./grupos/cuentas";
+import { listarParticipantesZoho, listarProgramasZoho, vincularProgramaZoho } from "./grupos/api-zoho";
+import { createUser, getUserByEmail } from "./db";
 import { tipoReal } from "./grupos/ficheros";
 import { firmarDatos, leerFirmado } from "./auth";
 
@@ -113,6 +116,91 @@ reiniciarEsquema();
   assert.equal(n, 0);
   assert.equal((await saludDelGrupo(p.id)).length, 0);
   assert.equal((await listarProgramas())[0].nombre, "Otro", "los archivados al final");
+
+  // Cuentas: clave de inscripción, registro de alumno y familia, alta de profesor por CVE.
+  const año = new Date().getFullYear();
+  const v = await crearPrograma({ nombre: "Viaje cuentas", colegio: "Colegio C" });
+  assert.match(v.clave_alta!, /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+  assert.equal(await programaPorClave(v.clave_alta!), null, "en borrador no admite registros");
+  await actualizarPrograma(v.id, { estado: "abierto" });
+  assert.equal((await programaPorClave(v.clave_alta!.toLowerCase().replace("-", " ")))?.id, v.id, "la clave admite minúsculas y espacios");
+  const base = { clave: v.clave_alta!, password: "una-clave-larga", consentimiento: true };
+
+  const adulta = await registrar({ ...base, tipo: "alumno", nombre: "Mary Jones", email: "mary@x.test", nacimiento: "1990-05-01" });
+  assert.equal(adulta.user.role, "grupo");
+  assert.deepEqual((await personasDeCuenta(adulta.user.id)).map((x) => [x.rol, x.menor]), [["participante", false]]);
+  await assert.rejects(registrar({ ...base, tipo: "alumno", nombre: "Peque", email: "peque@x.test", nacimiento: `${año - 16}-01-01` }), /menor_registra_familia/);
+  await assert.rejects(registrar({ ...base, tipo: "alumno", nombre: "Otra", email: "mary@x.test", nacimiento: "1990-05-01" }), /email_existe/);
+  await assert.rejects(registrar({ ...base, tipo: "alumno", nombre: "Corta", email: "c@x.test", password: "corta", nacimiento: "1990-05-01" }), /clave_corta/);
+  await assert.rejects(registrar({ ...base, clave: "AAAA-AAAA", tipo: "alumno", nombre: "X", email: "x@x.test", nacimiento: "1990-05-01" }), /clave_no_valida/);
+
+  // Familia: su ficha apunta al hijo; el hijo de 15 años tiene su propio acceso.
+  const fam = await registrar({ ...base, tipo: "familia", nombre: "Laura Pérez", email: "laura@x.test", hijo: { nombre: "Pablo Pérez", nacimiento: `${año - 15}-01-01`, email: "pablo@x.test", password: "otra-clave-larga" } });
+  const [pf] = await personasDeCuenta(fam.user.id);
+  assert.equal(pf.rol, "familia");
+  const hijo = await getUserByEmail("pablo@x.test");
+  const [ph] = await personasDeCuenta(hijo!.id);
+  assert.equal(ph.rol, "participante");
+  assert.equal(ph.menor, true);
+  assert.equal(pf.participante_id, ph.id);
+  // Un segundo hijo con la sesión ya abierta; menor de 14 no puede tener acceso propio.
+  await assert.rejects(registrar({ ...base, tipo: "familia", nombre: "Laura", email: "", password: "", hijo: { nombre: "Bebé", nacimiento: `${año - 10}-01-01`, email: "bebe@x.test", password: "otra-clave-larga" } }, fam.user), /hijo_sin_cuenta_propia/);
+  await registrar({ ...base, tipo: "familia", nombre: "", email: "", password: "", hijo: { nombre: "Lucía Pérez", nacimiento: `${año - 10}-01-01` } }, fam.user);
+  assert.equal((await personasDeCuenta(fam.user.id)).length, 2, "una familia, dos hijos");
+
+  // Revisión de awakelab#339: el registro no une papeles a cuentas ajenas ni deja cuentas a medias.
+  await assert.rejects(registrar({ ...base, tipo: "familia", nombre: "Intruso", email: "intruso@x.test", hijo: { nombre: "Falso", nacimiento: `${año - 16}-01-01`, email: "mary@x.test", password: "otra-clave-larga" } }), /email_existe/);
+  assert.equal(await getUserByEmail("intruso@x.test"), null, "la familia rechazada no deja cuenta");
+  assert.equal((await personasDeCuenta(adulta.user.id)).length, 1, "a la cuenta de Mary no se le añade nada");
+  await assert.rejects(registrar({ ...base, tipo: "alumno", nombre: "Menor", email: "menor@x.test", nacimiento: `${año - 12}-01-01` }), /menor_registra_familia/);
+  assert.equal(await getUserByEmail("menor@x.test"), null, "el menor rechazado no deja cuenta");
+  await assert.rejects(registrar({ ...base, tipo: "familia", nombre: "Otra", email: "otra@x.test", hijo: { nombre: "Peque", nacimiento: `${año - 10}-01-01`, email: "peque2@x.test", password: "otra-clave-larga" } }), /hijo_sin_cuenta_propia/);
+  assert.equal(await getUserByEmail("otra@x.test"), null);
+
+  // Profesor: lo da de alta CVE; en un segundo viaje reutiliza su cuenta; un email de otra cuenta no vale.
+  const pr = await altaStaff(v.id, { rol: "profesor", nombre: "Ms. Brown", email: "brown@x.test", password: "provisional-123" });
+  assert.equal(pr.ya_tenia_cuenta, false);
+  const v2 = await crearPrograma({ nombre: "Segundo viaje", colegio: "Colegio C" });
+  assert.equal((await altaStaff(v2.id, { rol: "directivo", nombre: "Ms. Brown", email: "brown@x.test" })).ya_tenia_cuenta, true);
+  assert.equal((await personasDeCuenta((await getUserByEmail("brown@x.test"))!.id)).length, 2);
+  await assert.rejects(altaStaff(v.id, { rol: "participante", nombre: "X", email: "y@x.test", password: "provisional-123" }), /rol/);
+  await createUser({ email: "alumno-test@x.test", name: "A", role: "student", salt: "s", hash: "h", consent: true });
+  await assert.rejects(altaStaff(v.id, { rol: "profesor", nombre: "A", email: "alumno-test@x.test", password: "provisional-123" }), /email_otra_cuenta/);
+
+  // Clave nueva: la anterior deja de valer. Altas cerradas: tampoco admite registros.
+  const nueva = await renovarClave(v.id);
+  assert.equal(await programaPorClave(v.clave_alta!), null);
+  assert.equal((await programaPorClave(nueva!))?.id, v.id);
+  await actualizarPrograma(v.id, { cierre_altas: "2000-01-01" });
+  assert.equal(await programaPorClave(nueva!), null);
+
+  // API para Zoho: programas, ID de Zoho y participantes (leads) con contacto de la familia y sin salud.
+  const progs = await listarProgramasZoho(null, 100, 0, "https://cve.test");
+  const pv = progs.find((x) => x.id === v.id)!;
+  assert.equal(pv.clave_inscripcion, nueva);
+  assert.equal(pv.url_registro, "https://cve.test/grupos/registro");
+  assert.equal(await vincularProgramaZoho("no-es-uuid", "Z1"), null);
+  assert.equal((await vincularProgramaZoho(v.id, "ZOHO-77"))?.id_zoho, "ZOHO-77");
+  const leads = await listarParticipantesZoho(null, "ZOHO-77", 100, 0);
+  assert.deepEqual(leads.map((x) => x.nombre).sort(), ["Lucía Pérez", "Mary Jones", "Pablo Pérez"]);
+  const pablo = leads.find((x) => x.nombre === "Pablo Pérez")!;
+  assert.equal(pablo.menor, true);
+  assert.equal(pablo.email, "pablo@x.test");
+  assert.equal(pablo.con_cuenta, true);
+  assert.equal(pablo.familia?.email, "laura@x.test");
+  assert.equal(pablo.familia?.nombre, "Laura Pérez");
+  assert.equal(pablo.semaforo !== null, true);
+  const lucia = leads.find((x) => x.nombre === "Lucía Pérez")!;
+  assert.equal(lucia.email, null, "menor sin acceso propio: el contacto es la familia");
+  assert.equal(lucia.familia?.email, "laura@x.test");
+  for (const k of ["alergias", "medicacion", "dieta", "salud"]) assert.ok(!(k in lucia), `sin ${k}`);
+  assert.equal((await listarParticipantesZoho(null, v.id, 100, 0)).length, 3, "filtra también por nuestro id");
+  const tras = new Date(Date.now() + 1000);
+  assert.equal((await listarParticipantesZoho(new Date(Date.now() + 60_000), null, 100, 0)).length, 0);
+  await new Promise((r) => setTimeout(r, 1100));
+  await bajaPersona(v.id, lucia.id);
+  const cambios = await listarParticipantesZoho(tras, null, 100, 0);
+  assert.deepEqual(cambios.map((x) => [x.nombre, x.baja, x.semaforo]), [["Lucía Pérez", true, null]], "la baja vuelve a salir en ?desde=");
 
   // Cookie firmada y tipos de fichero por su contenido.
   const tok = firmarDatos({ pid: "abc" }, 60);

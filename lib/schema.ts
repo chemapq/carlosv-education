@@ -7,7 +7,7 @@ create table if not exists users (
   name       text,
   phone      text,
   lang       text,
-  role       text not null default 'student',   -- student | docente | admin | superadmin
+  role       text not null default 'student',   -- student | docente | admin | superadmin | grupo
   salt       text not null,
   hash       text not null,
   consent    boolean not null default false,

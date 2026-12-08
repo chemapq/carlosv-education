@@ -1,7 +1,8 @@
 "use client";
 
-// Gestor de grupos — panel de quien entra con su enlace personal (profesor, directivo, participante o familia).
+// Gestor de grupos — panel de quien entra con su cuenta o su enlace personal (profesor, directivo, participante o familia).
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { SiteHeader } from "@/components/SiteHeader";
 import { useI18n } from "@/lib/i18n";
 import { tg, fechaCorta, type ClaveGrupo } from "@/lib/grupos/textos";
@@ -23,6 +24,8 @@ type Plazo = { id: number; concepto: string; importe: string; vence: string | nu
 type Doc = { id: string; requisito_id: number; estado: string; nota: string | null; nombre_original: string; created_at: string };
 type Datos = {
   persona: { id: string; rol: "profesor" | "directivo" | "participante" | "familia"; nombre: string } | null;
+  con_cuenta?: boolean;
+  cuentas?: { id: string; rol: string; nombre: string; programa: string }[];
   programa?: {
     nombre: string; colegio: string; destino: string; fecha_inicio: string | null; fecha_fin: string | null;
     descripcion: string | null; recomendaciones: string | null; alojamiento: string | null; altas_abiertas: boolean; cierre_altas: string | null;
@@ -80,6 +83,10 @@ export default function GruposPage() {
           <div className="card mx-auto max-w-lg p-7 text-center">
             <h1 className="display-lg">{t("titulo")}</h1>
             <p className="mt-3 text-ink-soft">{aviso === "enlace_no_valido" ? t("enlace_no_valido") : t("sin_enlace")}</p>
+            <div className="mt-6 flex justify-center gap-3">
+              <Link href="/acceder" className="btn btn-primary">{t("entrar")}</Link>
+              <Link href="/grupos/registro" className="btn btn-ghost">{t("registrarme")}</Link>
+            </div>
           </div>
         ) : (
           <>
@@ -97,6 +104,23 @@ export default function GruposPage() {
                 <button onClick={salir} className="mt-1 text-ink-soft underline">{t("salir")}</button>
               </div>
             </div>
+            {(d.cuentas?.length ?? 0) > 1 && (
+              <label className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+                {t("viendo")}
+                <select
+                  value={d.persona.id}
+                  onChange={async (e) => {
+                    await fetch("/api/grupos/yo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ persona: e.target.value }) });
+                    await cargar();
+                  }}
+                  className="rounded-xl border border-[var(--color-line)] bg-white p-2"
+                >
+                  {d.cuentas!.map((c) => (
+                    <option key={c.id} value={c.id}>{c.programa} · {t(`rol_${c.rol}` as ClaveGrupo)} · {c.nombre}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             {aviso && aviso !== "enlace_no_valido" && <p className="mt-4 rounded-xl bg-[var(--color-bone)] p-3 text-sm">{t(aviso as ClaveGrupo)}</p>}
 
             {d.persona.rol === "profesor" || d.persona.rol === "directivo" ? (
@@ -110,6 +134,12 @@ export default function GruposPage() {
               <Avisos d={d} t={t} lang={lang} />
             </div>
             <InfoPrograma d={d} t={t} />
+            {d.con_cuenta && (
+              <div className="mt-6 flex flex-wrap gap-4 text-sm">
+                {d.persona.rol === "familia" && <Link href="/grupos/registro" className="underline">{t("reg_otro_hijo")}</Link>}
+                <CambiarClave t={t} />
+              </div>
+            )}
           </>
         )}
       </div>
@@ -118,6 +148,30 @@ export default function GruposPage() {
 }
 
 type P = { d: Datos; t: (k: ClaveGrupo, v?: Record<string, string | number>) => string; lang: string; recargar?: () => Promise<void> };
+
+function CambiarClave({ t }: { t: P["t"] }) {
+  const [abierto, setAbierto] = useState(false);
+  const [f, setF] = useState({ actual: "", nueva: "" });
+  const [msg, setMsg] = useState("");
+  if (!abierto) return <button onClick={() => setAbierto(true)} className="underline">{t("cambiar_clave")}</button>;
+  return (
+    <form
+      className="flex flex-wrap items-center gap-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const r = await fetch("/api/grupos/clave", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(f) });
+        const j = await r.json().catch(() => ({}));
+        setMsg(r.ok ? t("clave_cambiada") : t(`err_${j.error}` as ClaveGrupo) || t("err_generico"));
+        if (r.ok) setF({ actual: "", nueva: "" });
+      }}
+    >
+      <input type="password" required autoComplete="current-password" placeholder={t("clave_actual")} value={f.actual} onChange={(e) => setF({ ...f, actual: e.target.value })} className="rounded-xl border border-[var(--color-line)] bg-white p-2" />
+      <input type="password" required minLength={10} autoComplete="new-password" placeholder={t("clave_nueva")} value={f.nueva} onChange={(e) => setF({ ...f, nueva: e.target.value })} className="rounded-xl border border-[var(--color-line)] bg-white p-2" />
+      <button className="btn btn-primary text-sm">{t("guardar_clave")}</button>
+      {msg && <span className="text-ink-soft" role="status">{msg}</span>}
+    </form>
+  );
+}
 
 function Seccion({ titulo, children, extra }: { titulo: string; children: ReactNode; extra?: ReactNode }) {
   return (

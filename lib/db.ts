@@ -7,7 +7,7 @@
 import { randomUUID } from "crypto";
 import { query } from "./pg";
 
-export type Role = "student" | "docente" | "admin" | "superadmin"; // docente: valida la fase 2 en /docente
+export type Role = "student" | "docente" | "admin" | "superadmin" | "grupo"; // docente: valida la fase 2 en /docente · grupo: cuenta del gestor de grupos
 
 export type IdVerification = {
   doc?: string | null; // foto del documento de identidad (dataURL JPEG)

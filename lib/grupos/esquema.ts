@@ -66,6 +66,16 @@ create table if not exists g_personas (
 );
 create index if not exists g_personas_programa_idx on g_personas (programa_id);
 
+-- Cuentas (4/12): cada persona puede ir unida a una cuenta de users (rol 'grupo'); su papel en el viaje es g_personas.rol.
+-- Alumnos y familias se registran con la clave de inscripción del programa; profesores y directivos los da de alta CVE.
+alter table g_personas add column if not exists user_id uuid references users(id) on delete set null;
+create index if not exists g_personas_user_idx on g_personas (user_id);
+alter table g_programas add column if not exists clave_alta text unique;
+
+-- API para Zoho (/api/v1/grupos): importación incremental con ?desde= (6/12).
+alter table g_programas add column if not exists updated_at timestamptz not null default now();
+alter table g_personas add column if not exists updated_at timestamptz not null default now();
+
 -- Ficheros subidos para cada requisito (se guardan en GRUPOS_DIR, no en la base).
 create table if not exists g_documentos (
   id              uuid primary key default gen_random_uuid(),

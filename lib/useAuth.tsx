@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 
-export type Role = "student" | "admin" | "superadmin";
+export type Role = "student" | "docente" | "admin" | "superadmin" | "grupo";
 export type AuthUser = {
   id: string;
   email: string;

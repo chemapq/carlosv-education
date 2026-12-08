@@ -89,7 +89,8 @@ Con la arquitectura decidida, **es una API nuestra por aplicación**, no un proy
 - `GET /api/v1/alumnos?desde=` y `GET /api/v1/alumnos/{email}`: datos del alumno y su histórico.
 - `GET /api/v1/evaluaciones?desde=`: cada test con nivel y fecha.
 - `PUT /api/v1/alumnos/{email}/canal`: Zoho marca a una persona como B2B o B2C (con `ID_presupuesto_grupo`).
-- `GET /api/v1/openapi.json`: el contrato para Paco.
+- Gestor de grupos (6/12): `GET /api/v1/grupos/programas?desde=`, `GET /api/v1/grupos/participantes?desde=` (los leads) y `PUT /api/v1/grupos/programas/{id}/zoho`. Detalle en `docs/GESTOR_GRUPOS.md`, «Conexión con Zoho».
+- `GET /api/v1/openapi.json`: el contrato. Desde el 4/12 lo llevan Leo y Chema (Paco ya no trabaja con Carlos V).
 
 Incluida en las horas del evaluador (E2) y del gestor. Necesita una reunión con Paco para validar el contrato.
 

@@ -11,7 +11,7 @@ export function SiteHeader() {
   const { t } = useI18n();
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
-  const panelHref = user?.role === "admin" || user?.role === "superadmin" ? "/admin" : "/panel";
+  const panelHref = user?.role === "admin" || user?.role === "superadmin" ? "/admin" : user?.role === "grupo" ? "/grupos" : "/panel";
 
   const navLinks = (
     <>

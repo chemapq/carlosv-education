@@ -20,6 +20,7 @@ export type Persona = {
   menor: boolean;
   participante_id: string | null;
   activo: boolean;
+  user_id?: string | null; // cuenta de users con la que entra (rol 'grupo')
   token_hash?: string | null; // la cookie lleva un trozo: un enlace nuevo invalida las sesiones abiertas
 };
 export type Programa = {
@@ -38,6 +39,7 @@ export type Programa = {
   landing_publica: boolean;
   estado: "borrador" | "abierto" | "cerrado" | "archivado";
   id_zoho: string | null;
+  clave_alta: string | null; // clave de inscripción que CVE pasa al colegio para que alumnos y familias se registren
 };
 
 const hoy = () => new Date().toISOString().slice(0, 10);
@@ -70,9 +72,9 @@ export async function crearPrograma(d: Record<string, unknown>): Promise<Program
   const colegio = txt(d.colegio, 200);
   if (!nombre || !colegio) throw new Error("faltan_datos");
   const [r] = await query(
-    `insert into g_programas (codigo, nombre, colegio, destino, fecha_inicio, fecha_fin, cierre_altas, descripcion)
-     values ($1, $2, $3, $4, $5, $6, $7, $8) returning *`,
-    [codigoDe(nombre), nombre, colegio, txt(d.destino, 120) ?? "España", txt(d.fecha_inicio, 10), txt(d.fecha_fin, 10), txt(d.cierre_altas, 10), txt(d.descripcion)]
+    `insert into g_programas (codigo, clave_alta, nombre, colegio, destino, fecha_inicio, fecha_fin, cierre_altas, descripcion)
+     values ($1, $9, $2, $3, $4, $5, $6, $7, $8) returning *`,
+    [codigoDe(nombre), nombre, colegio, txt(d.destino, 120) ?? "España", txt(d.fecha_inicio, 10), txt(d.fecha_fin, 10), txt(d.cierre_altas, 10), txt(d.descripcion), nuevaClave()]
   );
   return aPrograma(r);
 }
@@ -119,6 +121,7 @@ export async function actualizarPrograma(id: string, d: Record<string, unknown>)
   }
   if (d.estado === "archivado") sets.push(`archivado_at = coalesce(archivado_at, now())`);
   if (!sets.length) return programa(id);
+  sets.push(`updated_at = now()`);
   vals.push(id);
   const [r] = await query(`update g_programas set ${sets.join(", ")} where id = $${vals.length} returning *`, vals);
   return r ? aPrograma(r) : null;
@@ -173,6 +176,32 @@ export async function borrarDe(tabla: "g_requisitos" | "g_plazos" | "g_agenda" |
   await query(`delete from ${tabla} where id = $1 and programa_id = $2`, [id, pid]);
 }
 
+// ---------- Clave de inscripción ----------
+
+// Sin letras ni cifras que se confundan (0/O, 1/I/L): se dicta por teléfono o se copia de una circular.
+const ALFABETO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export function nuevaClave(): string {
+  const b = randomBytes(8);
+  const c = Array.from(b, (x) => ALFABETO[x % ALFABETO.length]).join("");
+  return `${c.slice(0, 4)}-${c.slice(4)}`;
+}
+const normalizarClave = (c: string) => c.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^(.{4})(.{4})$/, "$1-$2");
+
+/** Nueva clave de inscripción (la anterior deja de valer). */
+export async function renovarClave(pid: string): Promise<string | null> {
+  const c = nuevaClave();
+  const [r] = await query(`update g_programas set clave_alta = $1, updated_at = now() where id = $2 returning id`, [c, pid]);
+  return r ? c : null;
+}
+
+/** Programa con altas abiertas para esa clave; null si no existe o ya no admite altas. */
+export async function programaPorClave(clave: string): Promise<Programa | null> {
+  await asegurarEsquema();
+  const [r] = await query(`select * from g_programas where clave_alta = $1`, [normalizarClave(String(clave ?? ""))]);
+  const p = r ? aPrograma(r) : null;
+  return p && p.estado !== "borrador" && altasAbiertas(p) ? p : null;
+}
+
 // ---------- Personas y enlaces ----------
 
 export function nuevoToken() {
@@ -219,12 +248,12 @@ export function leerLineas(texto: string) {
 
 export async function regenerarEnlace(pid: string, personaId: string) {
   const t = nuevoToken();
-  const [p] = await query(`update g_personas set token_hash = $1, activo = true where id = $2 and programa_id = $3 returning id`, [t.hash, personaId, pid]);
+  const [p] = await query(`update g_personas set token_hash = $1, activo = true, updated_at = now() where id = $2 and programa_id = $3 returning id`, [t.hash, personaId, pid]);
   return p ? t.token : null;
 }
 
 export async function bajaPersona(pid: string, personaId: string) {
-  await query(`update g_personas set activo = false, token_hash = null where (id = $1 or participante_id = $1) and programa_id = $2`, [personaId, pid]);
+  await query(`update g_personas set activo = false, token_hash = null, updated_at = now() where (id = $1 or participante_id = $1) and programa_id = $2`, [personaId, pid]);
 }
 
 export async function personaPorToken(token: string): Promise<Persona | null> {
@@ -236,6 +265,21 @@ export async function personaPorToken(token: string): Promise<Persona | null> {
     [hash(token)]
   );
   return p ?? null;
+}
+
+/** Une una persona a una cuenta de users. */
+export async function vincular(personaId: string, userId: string) {
+  await query(`update g_personas set user_id = $1, updated_at = now() where id = $2`, [userId, personaId]);
+}
+
+/** Personas activas de una cuenta en programas no archivados (un profesor puede tener dos viajes; una familia, dos hijos). */
+export async function personasDeCuenta(userId: string): Promise<(Persona & { programa_nombre: string })[]> {
+  await asegurarEsquema();
+  return query(
+    `select x.*, p.nombre as programa_nombre from g_personas x join g_programas p on p.id = x.programa_id
+     where x.user_id = $1 and x.activo and p.estado <> 'archivado' order by p.fecha_inicio nulls last, x.created_at`,
+    [userId]
+  );
 }
 
 export async function personaPorId(id: string): Promise<Persona | null> {
@@ -439,7 +483,7 @@ export async function avisosDe(pid: string, para?: "profesores" | "participantes
 
 export async function personasDe(pid: string) {
   return query(
-    `select id, rol, nombre, email, menor, participante_id, activo, ultimo_acceso, created_at from g_personas where programa_id = $1 order by rol, nombre`,
+    `select id, rol, nombre, email, menor, participante_id, activo, ultimo_acceso, created_at, user_id is not null as con_cuenta from g_personas where programa_id = $1 order by rol, nombre`,
     [pid]
   );
 }

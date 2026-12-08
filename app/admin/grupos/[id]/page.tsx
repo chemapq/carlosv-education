@@ -15,7 +15,7 @@ type Datos = {
   programa: Record<string, string | boolean | null> & { id: string; codigo: string; nombre: string; estado: string };
   requisitos: { id: number; nombre: string; descripcion: string | null; obligatorio: boolean; fecha_limite: string | null }[];
   plazos: { id: number; concepto: string; importe: string; vence: string | null }[];
-  personas: { id: string; rol: string; nombre: string; email: string | null; menor: boolean; participante_id: string | null; activo: boolean; ultimo_acceso: string | null }[];
+  personas: { id: string; rol: string; nombre: string; email: string | null; menor: boolean; participante_id: string | null; activo: boolean; ultimo_acceso: string | null; con_cuenta: boolean }[];
   estado: Estado[];
   documentos: { id: string; participante_id: string; requisito_id: number; estado: string; nota: string | null; nombre_original: string; created_at: string }[];
   salud: { id: string; nombre: string; alergias: string | null; medicacion: string | null; dieta: string | null }[];
@@ -94,6 +94,16 @@ export default function AdminProgramaPage({ params }: { params: Promise<{ id: st
         </p>
         {msg && <p className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-800">{msg}</p>}
         <Enlaces enlaces={enlaces} aviso="Enlaces personales para compartir. Solo se muestran ahora; si se pierden, genera uno nuevo." copiar="Copiar" />
+        <div className="mt-4 rounded-xl border border-[var(--color-line)] p-4 text-sm">
+          <b>Clave de inscripción</b> para alumnos y familias:{" "}
+          {p.clave_alta ? <code className="rounded bg-[var(--color-bone)] px-2 py-0.5 text-base tracking-wider">{String(p.clave_alta)}</code> : <span className="text-ink-soft">sin clave</span>}{" "}
+          <button className="ml-2 text-xs underline" onClick={async () => (!p.clave_alta || confirm("La clave actual dejará de valer. ¿Generar otra?")) && (await accion({ accion: "clave_alta" }))}>
+            {p.clave_alta ? "Generar otra" : "Generar"}
+          </button>
+          <p className="mt-1 text-xs text-ink-soft">
+            Se registran en <code>/grupos/registro</code> con esta clave mientras el programa no esté en borrador y las altas sigan abiertas. Profesores y directivos no se registran: se dan de alta abajo, en «Personas».
+          </p>
+        </div>
 
         <DatosPrograma p={p} id={id} recargar={cargar} />
 
@@ -313,9 +323,29 @@ function DatosPrograma({ p, id, recargar }: { p: Datos["programa"]; id: string; 
 
 function Personas({ d, accion }: { d: Datos; accion: (c: Record<string, unknown>) => Promise<boolean> }) {
   const [f, setF] = useState({ rol: "profesor", nombre: "", email: "" });
+  const [c, setC] = useState({ rol: "profesor", nombre: "", email: "", password: "" });
   const activas = d.personas.filter((x) => x.activo);
   return (
     <Bloque titulo="Personas y enlaces">
+      <p className="text-sm font-semibold">Profesor o directivo con cuenta</p>
+      <p className="mb-2 text-xs text-ink-soft">Entra en /acceder con su email y esta contraseña provisional (mínimo 10 caracteres), que luego cambia en su panel. Si ya tiene cuenta del gestor, se le añade este viaje y sigue con su contraseña.</p>
+      <form
+        className="mb-6 flex flex-wrap gap-2 text-sm"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (await accion({ accion: "cuenta", ...c })) setC({ ...c, nombre: "", email: "", password: "" });
+        }}
+      >
+        <select value={c.rol} onChange={(e) => setC({ ...c, rol: e.target.value })} className="rounded-xl border border-[var(--color-line)] bg-white p-2">
+          <option value="profesor">Profesor responsable</option>
+          <option value="directivo">Equipo directivo</option>
+        </select>
+        <input required value={c.nombre} onChange={(e) => setC({ ...c, nombre: e.target.value })} placeholder="Nombre" className="min-w-[10rem] flex-1 rounded-xl border border-[var(--color-line)] bg-white p-2" />
+        <input required type="email" value={c.email} onChange={(e) => setC({ ...c, email: e.target.value })} placeholder="Email" className="min-w-[10rem] flex-1 rounded-xl border border-[var(--color-line)] bg-white p-2" />
+        <input type="password" autoComplete="new-password" value={c.password} onChange={(e) => setC({ ...c, password: e.target.value })} placeholder="Contraseña provisional" className="min-w-[10rem] flex-1 rounded-xl border border-[var(--color-line)] bg-white p-2" />
+        <button className="btn btn-primary text-sm">Crear cuenta</button>
+      </form>
+      <p className="text-sm font-semibold">Con enlace personal (sin cuenta)</p>
       <div className="flex flex-wrap gap-2 text-sm">
         <select value={f.rol} onChange={(e) => setF({ ...f, rol: e.target.value })} className="rounded-xl border border-[var(--color-line)] bg-white p-2">
           <option value="profesor">Profesor responsable</option>
@@ -332,7 +362,7 @@ function Personas({ d, accion }: { d: Datos; accion: (c: Record<string, unknown>
         {activas.map((x) => (
           <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
             <span>
-              <b>{x.nombre}</b> <span className="text-xs text-ink-soft">· {x.rol}{x.email ? ` · ${x.email}` : ""}{x.ultimo_acceso ? ` · último acceso ${dia(x.ultimo_acceso)}` : " · sin entrar"}</span>
+              <b>{x.nombre}</b> <span className="text-xs text-ink-soft">· {x.rol}{x.email ? ` · ${x.email}` : ""}{x.con_cuenta ? " · con cuenta" : x.ultimo_acceso ? ` · último acceso ${dia(x.ultimo_acceso)}` : " · sin entrar"}</span>
             </span>
             <span className="flex gap-2">
               <button className="text-xs underline" onClick={() => accion({ accion: "enlace", persona: x.id })}>Nuevo enlace</button>

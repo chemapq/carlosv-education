@@ -3,8 +3,9 @@ import { apagado, esCVE, prohibido } from "@/lib/grupos/acceso";
 import {
   actualizarPrograma, agendaDe, anadirAgenda, anadirPersona, anadirPlazo, anadirRequisito, avisosDe, bajaPersona, borrarDe,
   crearAviso, estadoParticipantes, leerLineas, pagoManual, personasDe, plazosDe, programa, purgarPrograma, regenerarEnlace,
-  requisitosDe, revisarDocumento, saludDelGrupo, type Rol,
+  renovarClave, requisitosDe, revisarDocumento, saludDelGrupo, type Rol,
 } from "@/lib/grupos/datos";
+import { altaStaff } from "@/lib/grupos/cuentas";
 import { borrarFicherosDe } from "@/lib/grupos/ficheros";
 import { query } from "@/lib/pg";
 
@@ -82,6 +83,10 @@ export async function POST(req: Request, { params }: Ctx) {
           enlaces: [{ nombre: r.persona.nombre, rol: r.persona.rol, url: enlace(req, r.token) }, ...(r.familia ? [{ nombre: r.familia.persona.nombre, rol: "familia", url: enlace(req, r.familia.token) }] : [])],
         });
       }
+      case "cuenta": // profesor o directivo con cuenta y contraseña provisional
+        return NextResponse.json(await altaStaff(id, b));
+      case "clave_alta":
+        return NextResponse.json({ clave_alta: await renovarClave(id) });
       case "alta_masiva": {
         const enlaces: { nombre: string; rol: string; url: string }[] = [];
         for (const l of leerLineas(String(b.texto ?? ""))) {

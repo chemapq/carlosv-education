@@ -24,7 +24,8 @@ export default function AccederPage() {
     if (!res.ok) return setErr(t("auth.errCreds"));
     // Redirige según rol: el /panel decide; admin va a /admin
     const me = await fetch("/api/auth/me").then((r) => r.json());
-    router.push(me.user?.role === "admin" || me.user?.role === "superadmin" ? "/admin" : "/panel");
+    const rol = me.user?.role;
+    router.push(rol === "admin" || rol === "superadmin" ? "/admin" : rol === "grupo" ? "/grupos" : "/panel");
   };
 
   return (
