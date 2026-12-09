@@ -1,9 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { query } from "@/lib/pg";
 import { currentUser } from "@/lib/auth";
 import { registrarEvaluacion, idZohoValido, MOTIVOS_GRUPO } from "@/lib/db";
 import { esMenor } from "@/lib/edad";
 import { SEXOS } from "@/lib/paises";
+import { sincronizarConZohoSinFallar } from "@/lib/zoho";
 
 export const runtime = "nodejs";
 
@@ -112,6 +113,23 @@ export async function POST(req: Request) {
         verificado: false,
         detalle: (lead.tipo === "final" || lead.tipo === "adaptativo") && detalle ? detalle : { gramatica: num(lead.grammarPercent), pronunciacion: num(lead.pronunciation) },
       });
+    }
+    // Zoho: busca en Personas y Leads y crea o actualiza su ficha, sin retrasar la respuesta (lib/zoho.ts).
+    if (email) {
+      const utm = (lead.utm && typeof lead.utm === "object" ? lead.utm : {}) as Record<string, unknown>;
+      after(() =>
+        sincronizarConZohoSinFallar({
+          email,
+          nombre: txt(lead.name),
+          apellidos: txt(lead.lastName),
+          telefono: txt(lead.phone, 40),
+          fecha_nacimiento: fecha(lead.birthDate),
+          sexo: SEXOS.find((s) => s === lead.sex) ?? null,
+          pais: txt(lead.country, 80),
+          nacionalidad: txt(lead.originCountry, 80),
+          campana: txt(utm.utm_campaign, 80),
+        })
+      );
     }
     return NextResponse.json({ ok: true });
   } catch (e) {

@@ -1,8 +1,9 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { createUser, getUserByEmail } from "@/lib/db";
 import { makeHash, setSessionCookie, publicUser, seedSuperadmin } from "@/lib/auth";
 import { esMenor } from "@/lib/edad";
 import { SEXOS } from "@/lib/paises";
+import { sincronizarConZohoSinFallar } from "@/lib/zoho";
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 120) : undefined);
 
@@ -36,6 +37,20 @@ export async function POST(req: Request) {
     profile: { ...b.profile, ...extra },
     result: b.result,
   });
+
+  // Zoho: busca en Personas y Leads y crea o actualiza su ficha (lib/zoho.ts).
+  after(() =>
+    sincronizarConZohoSinFallar({
+      email,
+      nombre: str(b.name) ?? null,
+      apellidos: extra.lastName ?? null,
+      telefono: str(b.phone) ?? null,
+      fecha_nacimiento: extra.birthDate ?? null,
+      pais: extra.country ?? null,
+      nacionalidad: extra.originCountry ?? null,
+      sexo: extra.sexo ?? null,
+    })
+  );
 
   const res = NextResponse.json({ user: publicUser(user) });
   setSessionCookie(res, user);

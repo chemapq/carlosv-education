@@ -1,0 +1,178 @@
+// Escritura en Zoho CRM desde el evaluador, con un Zoho simulado. Ejecutar: npm test
+import assert from "node:assert/strict";
+import { usarBaseDePrueba } from "./pg";
+import { esComercial } from "./db";
+import { sincronizarConZoho, usarFetchDePrueba, vieneConGrupo, camposZoho, nombreCoincide, normalizar } from "./zoho";
+
+usarBaseDePrueba();
+
+let llamadas: { method: string; url: string; body: unknown }[] = [];
+let personas: Record<string, unknown>[] = [];
+let leads: Record<string, unknown>[] = [];
+let tokens = 0;
+
+// Desplegables como los del CRM de Carlos V (recortados).
+const desplegables = (modulo: string) => ({
+  fields: [
+    { api_name: "Sexo", pick_list_values: ["-None-", "Masculino", "Femenino", "Otro", "Prefiero no decir"].map((v) => ({ actual_value: v })) },
+    { api_name: "Pais_actual", pick_list_values: ["Italia", "Francia"].map((v) => ({ actual_value: v })) },
+    { api_name: "Nacionalidad", pick_list_values: ["Italia", "Francia"].map((v) => ({ actual_value: v })) },
+    { api_name: "Lead_Source", pick_list_values: (modulo === "Leads" ? ["App Carlos V Education"] : ["Evaluador de Nivel"]).map((v) => ({ actual_value: v })) },
+  ],
+});
+
+const zohoSimulado = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = new URL(String(input));
+  const method = init?.method ?? "GET";
+  const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+  llamadas.push({ method, url: String(input), body });
+  if (url.pathname.endsWith("/oauth/v2/token")) {
+    tokens++;
+    return Response.json({ access_token: "tok", expires_in: 3600 });
+  }
+  if (url.pathname.endsWith("/settings/fields")) return Response.json(desplegables(url.searchParams.get("module")!));
+  const [, , , modulo, accion] = url.pathname.split("/"); // /crm/v8/<Modulo>[/search]
+  const tabla = modulo === "Contacts" ? personas : leads;
+  if (accion === "search") {
+    const q = url.searchParams;
+    const digitos = (v: unknown) => String(v ?? "").replace(/\D/g, "");
+    const crit = /^\((\w+):equals:(.+)\)$/.exec(q.get("criteria") ?? "");
+    const r = tabla.filter((x) =>
+      q.has("email") ? [x.Email, x.Email_personal].includes(q.get("email")) : q.has("phone") ? digitos(x.Phone) === digitos(q.get("phone")) : crit ? x[crit[1]] === crit[2] : false
+    );
+    return r.length ? Response.json({ data: r, info: { more_records: false } }) : new Response(null, { status: 204 });
+  }
+  const reg = (body as { data: Record<string, unknown>[] }).data[0];
+  if (method === "POST") {
+    const id = `L${1000 + leads.length}`;
+    tabla.push({ ...reg, id });
+    return Response.json({ data: [{ status: "success", code: "SUCCESS", details: { id } }] }, { status: 201 });
+  }
+  Object.assign(tabla.find((x) => x.id === reg.id)!, reg);
+  return Response.json({ data: [{ status: "success", code: "SUCCESS", details: { id: reg.id } }] });
+}) as typeof fetch;
+usarFetchDePrueba(zohoSimulado);
+
+const reset = () => {
+  llamadas = [];
+  personas = [];
+  leads = [];
+};
+const escrituras = () => llamadas.filter((l) => l.method !== "GET" && !l.url.includes("/oauth/")).map((l) => (l.body as { data: Record<string, unknown>[] }).data[0]);
+
+(async () => {
+  // Sin credenciales no hace nada.
+  delete process.env.ZOHO_CRM_CLIENT_ID;
+  assert.deepEqual(await sincronizarConZoho({ email: "x@y.com" }), { accion: "desactivado" });
+  assert.equal(llamadas.length, 0);
+  Object.assign(process.env, { ZOHO_CRM_CLIENT_ID: "id", ZOHO_CRM_CLIENT_SECRET: "s", ZOHO_CRM_REFRESH_TOKEN: "r" });
+
+  // ---- Reglas puras ----
+  assert.equal(vieneConGrupo({ ID_presupuesto_grupo: 123, Canal: "B2B" }), true);
+  assert.equal(vieneConGrupo({ ID_presupuesto_grupo: 123, Canal: null }), true, "canal vacío también es distinto de B2C");
+  assert.equal(vieneConGrupo({ ID_presupuesto_grupo: 123, Canal: "B2C" }), false);
+  assert.equal(vieneConGrupo({ ID_presupuesto_grupo: null, Canal: "B2B" }), false);
+  assert.equal(normalizar("  María-José   PÉREZ "), "maria jose perez");
+  assert.equal(nombreCoincide({ nombre: "maria jose", apellidos: "Pérez García" }, { First_Name: "María José", Last_Name: "PEREZ" }), true, "tildes, mayúsculas y segundo apellido");
+  assert.equal(nombreCoincide({ nombre: "Lucía", apellidos: "Pérez" }, { First_Name: "Pablo", Last_Name: "Pérez" }), false, "hermanos");
+  assert.equal(nombreCoincide({ nombre: "Lucía", apellidos: "Pérez" }, { First_Name: "Lucía", Last_Name: "Gómez" }), false);
+
+  const d = { email: "a@b.com", nombre: "Ana", apellidos: "", fecha_nacimiento: "1999-04-02", sexo: "mujer", pais: "Italia", campana: "aula-3" };
+  assert.deepEqual(camposZoho(d, "personas"), { Email: "a@b.com", First_Name: "Ana", Date_of_Birth: "1999-04-02", Sexo: "Femenino", Pais_actual: "Italia", Nombre_de_Campa_a: "aula-3" });
+  assert.equal(camposZoho(d, "leads").Fecha_de_nacimiento, "1999-04-02");
+
+  // ---- 1. Mismo email, nombre y fecha: Persona con grupo → se actualiza y queda B2B ----
+  reset();
+  personas.push({ id: "P1", Email: "grupo@test.com", First_Name: "Gema", Last_Name: "Ruiz", Date_of_Birth: "2005-01-01", ID_presupuesto_grupo: 9, Canal: "B2B" });
+  let r = await sincronizarConZoho({ email: "Grupo@Test.com", nombre: "Gema", apellidos: "Ruiz", fecha_nacimiento: "2005-01-01", pais: "Italia", nacionalidad: "Chequia" });
+  assert.deepEqual(r, { accion: "persona_grupo", id: "P1", id_presupuesto_grupo: "9" });
+  assert.deepEqual(escrituras(), [{ id: "P1", First_Name: "Gema", Last_Name: "Ruiz", Date_of_Birth: "2005-01-01", Pais_actual: "Italia" }], "Chequia no está en el desplegable");
+  assert.equal(await esComercial("grupo@test.com"), false);
+
+  // Persona sin grupo, ficha antigua sin fecha: basta el nombre → se actualiza y queda B2C.
+  reset();
+  personas.push({ id: "P2", Email: "b2c@test.com", First_Name: "Bea", Last_Name: "Sanz", ID_presupuesto_grupo: 9, Canal: "B2C" });
+  r = await sincronizarConZoho({ email: "b2c@test.com", nombre: "Bea", apellidos: "Sanz", fecha_nacimiento: "2001-02-03", telefono: "600" });
+  assert.deepEqual(r, { accion: "persona_comercial", id: "P2" });
+  assert.equal(await esComercial("b2c@test.com"), true);
+
+  // Email en el campo secundario de la ficha (Email_personal).
+  reset();
+  leads.push({ id: "L1", Email: "trabajo@test.com", Email_personal: "casa@test.com", First_Name: "Leo", Last_Name: "Viejo" });
+  r = await sincronizarConZoho({ email: "casa@test.com", nombre: "Leo", apellidos: "Viejo", fecha_nacimiento: "2000-01-01" });
+  assert.deepEqual(r, { accion: "lead_actualizado", id: "L1" });
+  assert.equal(leads[0].Fecha_de_nacimiento, "2000-01-01");
+  assert.equal(leads[0].Email, "trabajo@test.com", "no se cambia su email principal");
+
+  // ---- 2. Email de la familia: el padre usa el mismo correo para sus hijos ----
+  reset();
+  personas.push({ id: "P-PADRE", Email: "familia@test.com", First_Name: "Juan", Last_Name: "Pérez", Date_of_Birth: "1975-05-05" });
+  leads.push({ id: "L-HIJA", Email: "familia@test.com", First_Name: "Lucía", Last_Name: "Pérez", Fecha_de_nacimiento: "2010-03-03" });
+  r = await sincronizarConZoho({ email: "familia@test.com", nombre: "Pablo", apellidos: "Pérez", fecha_nacimiento: "2008-08-08" });
+  assert.equal(r.accion, "lead_creado", "otro hijo: lead nuevo, sin tocar al padre ni a la hermana");
+  assert.equal(escrituras().length, 1);
+  assert.equal(escrituras()[0].Tag, undefined);
+  // y la hermana, con su nombre y fecha, se reconoce y actualiza
+  r = await sincronizarConZoho({ email: "familia@test.com", nombre: "lucia", apellidos: "perez", fecha_nacimiento: "2010-03-03", telefono: "611" });
+  assert.deepEqual(r, { accion: "lead_actualizado", id: "L-HIJA" });
+
+  // Mismo email y nombre pero otra fecha de nacimiento: no es ella.
+  reset();
+  leads.push({ id: "L2", Email: "x@test.com", First_Name: "Eva", Last_Name: "Mora", Fecha_de_nacimiento: "1990-01-01" });
+  r = await sincronizarConZoho({ email: "x@test.com", nombre: "Eva", apellidos: "Mora", fecha_nacimiento: "1991-01-01" });
+  assert.equal(r.accion, "lead_creado");
+
+  // Dos fichas encajan con el mismo email → duda: lead nuevo con etiqueta, sin tocar ninguna.
+  reset();
+  leads.push({ id: "L3", Email: "dup@test.com", First_Name: "Ana", Last_Name: "Gil" }, { id: "L4", Email: "dup@test.com", First_Name: "Ana", Last_Name: "Gil" });
+  r = await sincronizarConZoho({ email: "dup@test.com", nombre: "Ana", apellidos: "Gil", fecha_nacimiento: "1999-09-09" });
+  assert.equal(r.accion, "lead_revision");
+  assert.equal(escrituras().length, 1, "solo se crea el lead nuevo");
+  assert.deepEqual(escrituras()[0].Tag, [{ name: "Posible duplicado" }]);
+
+  // ---- 3. Email nuevo: se encuentra por teléfono → lead nuevo marcado, ficha intacta, B2B por prudencia ----
+  reset();
+  personas.push({ id: "P3", Email: "viejo@test.com", First_Name: "Rosa", Last_Name: "Vidal", Phone: "+34 600 111 222", Date_of_Birth: "2004-04-04", ID_presupuesto_grupo: 77, Canal: "B2B" });
+  r = await sincronizarConZoho({ email: "nuevo@test.com", nombre: "Rosa", apellidos: "Vidal", telefono: "34600111222", fecha_nacimiento: "2004-04-04" });
+  assert.deepEqual(r, { accion: "lead_revision", id: "L1000", coincide: [{ modulo: "Personas", id: "P3", por: "telefono" }] });
+  const marcado = leads[0];
+  assert.deepEqual(marcado.Tag, [{ name: "Posible duplicado" }]);
+  assert.match(String(marcado.Description), /Personas P3 \(mismo teléfono\)/);
+  assert.equal(marcado.Lead_Source, "App Carlos V Education");
+  assert.equal(personas[0].Email, "viejo@test.com", "la ficha existente no se toca");
+  assert.equal(escrituras().length, 1);
+  assert.equal(await esComercial("nuevo@test.com"), false, "posible persona de grupo: no se le ofrecen cursos");
+
+  // Email y teléfono nuevos: se encuentra por nombre + fecha de nacimiento.
+  reset();
+  leads.push({ id: "L5", Email: "otro@test.com", First_Name: "Íñigo", Last_Name: "Ortiz", Fecha_de_nacimiento: "1988-12-12" });
+  r = await sincronizarConZoho({ email: "inigo@test.com", nombre: "Inigo", apellidos: "Ortiz Sáez", fecha_nacimiento: "1988-12-12" });
+  assert.equal(r.accion, "lead_revision");
+  assert.deepEqual((r as { coincide: unknown }).coincide, [{ modulo: "Leads", id: "L5", por: "nombre_y_fecha" }]);
+
+  // Mismo cumpleaños, otra persona: no cuenta.
+  reset();
+  leads.push({ id: "L6", Email: "z@test.com", First_Name: "Marta", Last_Name: "León", Fecha_de_nacimiento: "1988-12-12" });
+  r = await sincronizarConZoho({ email: "q@test.com", nombre: "Inigo", apellidos: "Ortiz", fecha_nacimiento: "1988-12-12" });
+  assert.equal(r.accion, "lead_creado");
+
+  // ---- 4. Nadie: lead nuevo con origen (Last_Name obligatorio en Zoho) ----
+  reset();
+  r = await sincronizarConZoho({ email: "solo@test.com", nombre: "Nora", sexo: "hombre" });
+  assert.equal(r.accion, "lead_creado");
+  assert.deepEqual(leads[0], { Email: "solo@test.com", First_Name: "Nora", Sexo: "Masculino", Lead_Source: "App Carlos V Education", Last_Name: "Nora", id: "L1000" });
+
+  // El token y los desplegables se piden una vez y se reutilizan.
+  assert.equal(tokens, 1);
+  assert.equal(llamadas.filter((l) => l.url.includes("settings/fields")).length, 0, "desplegables ya en caché");
+
+  // Un error de Zoho se propaga con su código.
+  usarFetchDePrueba((async (u: RequestInfo | URL) =>
+    String(u).includes("token") ? Response.json({ access_token: "t", expires_in: 3600 }) : Response.json({ code: "INVALID_DATA" }, { status: 400 })) as typeof fetch);
+  await assert.rejects(sincronizarConZoho({ email: "e@test.com" }), /HTTP 400.*INVALID_DATA/);
+
+  console.log("zoho.test: OK");
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
