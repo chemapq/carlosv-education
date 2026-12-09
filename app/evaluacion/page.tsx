@@ -3,13 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { SiteHeader } from "@/components/SiteHeader";
-import { Mic, Listen } from "@/components/test/VoiceControls";
+import { Mic, Listen, SelectorVoz } from "@/components/test/VoiceControls";
 import { CertificadoCTA } from "@/components/CertificadoCTA";
 import { useI18n } from "@/lib/i18n";
 import { BCP47, scorePronunciation, parseSpokenChoice, useTTS } from "@/lib/speech";
 import {
   EXPRESSIONS,
   WRITTEN_PROMPTS,
+  PRON_SENTENCES,
   MCQuestion,
   Expression,
   ImageQuestion,
@@ -21,6 +22,7 @@ import { scoreMC, levelDescription } from "@/lib/cefr";
 import { adaptiveQuestions, adaptiveImages, adaptiveListen, adaptiveVideo, DEPTH_PLAN, type Depth } from "@/lib/adaptive";
 import { nivelFinal, CRITERIOS, type Rubrica } from "@/lib/nivelFinal";
 import { useAuth } from "@/lib/useAuth";
+import { fraseInstrucciones, fraseMC, INSTRUCCIONES_FASE2, INSTRUCCIONES_TEST } from "@/lib/vozFrases";
 import { useProctor } from "@/lib/proctor";
 import { preloadFaceModels, describeDataUrl, distance, similarityPct, MATCH_THRESHOLD } from "@/lib/faceMatch";
 
@@ -32,12 +34,6 @@ type Step =
   | { kind: "pron" }
   | { kind: "expr"; e: Expression }
   | { kind: "written" };
-
-const PRON_SENTENCES = [
-  "Hola, me llamo Ana y vivo en Madrid.",
-  "Me gustaría reservar una habitación para dos noches.",
-  "Aunque llovía, decidimos pasear por el casco antiguo.",
-];
 
 type ML = { es: string; en: string; ar: string; zh: string; sv: string; fr: string; pt: string; de: string; it: string; ru: string; ja: string; hi: string; ko: string };
 const L = (lang: string, m: ML) => (m as Record<string, string>)[lang] ?? m.es;
@@ -467,7 +463,7 @@ export default function EvaluacionPage() {
 
   // ---------------- INTRO ----------------
   if (phase === "intro") {
-    const instr = nivelFijo ? [t("fase2.s1"), t("fase2.s2"), t("fase2.s3")] : [t("test.instr.s1"), t("test.instr.s2"), t("test.instr.s3")];
+    const instr = (nivelFijo ? INSTRUCCIONES_FASE2 : INSTRUCCIONES_TEST).map((k) => t(k));
     return (
       <div dir={dir}>
         <SiteHeader />
@@ -479,8 +475,9 @@ export default function EvaluacionPage() {
           <div className="card mt-7 p-6">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-lg font-medium">{t("test.instructions")}</h2>
+              <SelectorVoz className="ms-auto me-2" />
               <Listen
-                text={instr.join(". ")}
+                text={fraseInstrucciones(instr)}
                 bcp47={sp}
                 label={t("nav.assess")}
               />
@@ -631,7 +628,7 @@ export default function EvaluacionPage() {
               <span className="chip">{step.q.level}</span>
               <div className="flex items-center gap-2">
                 <Listen
-                  text={`${step.q.context && step.q.prompt ? step.q.context + ". " : ""}${(step.q.prompt || step.q.context || "").replace(/_+/g, " ... ")}`}
+                  text={fraseMC(step.q)}
                   bcp47="es-ES"
                 />
                 {modeToggle}
@@ -852,10 +849,10 @@ export default function EvaluacionPage() {
 // ============================================================
 // Sub-flujo de pronunciación
 // ============================================================
-// Comprensión auditiva: reproduce el audio (TTS es-ES) y ofrece opciones.
+// Comprensión auditiva: reproduce el audio (voz de Cristina, o la del navegador si no hay) y ofrece opciones.
 function ListenView({ q, selected, onSelect }: { q: ListenQuestion; selected: number | undefined; onSelect: (i: number) => void }) {
   const { t } = useI18n();
-  const { speak, speaking, stop } = useTTS();
+  const { speak, speaking, stop, pause, resume } = useTTS();
   const [paused, setPaused] = useState(false);
 
   useEffect(() => {
@@ -873,10 +870,10 @@ function ListenView({ q, selected, onSelect }: { q: ListenQuestion; selected: nu
     if (!speaking) {
       speak(q.audio, "es-ES");
     } else if (paused) {
-      window.speechSynthesis.resume();
+      resume();
       setPaused(false);
     } else {
-      window.speechSynthesis.pause();
+      pause();
       setPaused(true);
     }
   };
@@ -891,6 +888,7 @@ function ListenView({ q, selected, onSelect }: { q: ListenQuestion; selected: nu
     <div className="rise">
       <div className="mb-4 flex items-center justify-between">
         <span className="chip">{q.level} · 🎧 {t("test.listenSection")}</span>
+        <SelectorVoz />
       </div>
       <div className="mb-6 flex flex-col items-center gap-3 py-4">
         <button

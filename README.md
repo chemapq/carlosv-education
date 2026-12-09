@@ -24,6 +24,18 @@ npm test       # capa de datos y API v1 contra Postgres en memoria
 | `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_ENV` | Pago con PayPal (`live` en producción; si no, sandbox) | Para cobrar |
 | `RETENCION_DIAS` | Borrado de datos personales de la entrada B (30 por defecto) | No |
 | `AUDIO_DIR`, `AUDIO_RETENCION_DIAS` | Grabaciones de la fase 2 (por defecto `/datos/audios`, 7 días) | No |
+| `ELEVENLABS_API_KEY` | Voz de Cristina (cuenta de ElevenLabs de Awakelab); sin ella, la voz del navegador | No |
+| `VOZ_DIR` | Caché de los MP3 de Cristina (por defecto `/datos/voz`) | No |
+
+## Voz de Cristina (y de Fer)
+
+Lo que la web lee en voz alta (test de nivel, `/evaluacion` y Orientación, en los 13 idiomas) suena con una voz de ElevenLabs que elige el alumno: Mujer, Cristina, la misma de OpositaFijo y hosts-jev (voz, modelo y ajustes de `opositafijo/voz.mjs`), u Hombre, Fer (`Tm8bVnJtlhPQUOb8KzSd`, el Tadeo de hosts-jev), con los mismos ajustes. Las dos leen todos los idiomas: no hay voces nativas por idioma. La elección se guarda en el navegador (`cve_voz`). Todo lo que suena se puede pausar y seguir.
+
+- El navegador pide `GET /api/voz/{huella}`: la huella es el SHA-256 de la voz y la frase (`lib/vozFrases.ts`) y el texto no sale del navegador.
+- El servidor solo locuta frases fijas de la web: guiones del banco (también los aprobados en `/docente`), preguntas, instrucciones y la entrevista de Orientación (`lib/vozPermitidos.ts`). Una huella que no es de esas da 404 y no llega a ElevenLabs. Nada de lo que escribe o dice el alumno va a ElevenLabs: lo que ha dicho él se repite con la voz del navegador.
+- Cada frase se locuta una vez por voz y queda en `VOZ_DIR`. Son 314 frases y 22.746 caracteres por voz (unos 45.500 con las dos): es lo más que se puede gastar, una vez.
+- Sin clave, con ElevenLabs caído o con más de 4 locuciones nuevas a la vez, la página sigue con la voz del navegador.
+- La clave se pone con `scripts/configurar-voz-carlosv.sh` del proyecto "Servidor AWS" (la copia dentro del servidor desde hosts-jev, que usa las dos voces, sin mostrarla, y comprueba que las dos responden).
 
 ## Zoho (`/api/v1`, contrato en `/api/v1/openapi.json`)
 

@@ -120,6 +120,13 @@ export const EXPRESSIONS: Expression[] = [
 ];
 
 // Sección 3 — Prueba escrita (auto-nivelada)
+// Frases de la práctica de pronunciación de /evaluacion (el alumno las escucha y las repite).
+export const PRON_SENTENCES = [
+  "Hola, me llamo Ana y vivo en Madrid.",
+  "Me gustaría reservar una habitación para dos noches.",
+  "Aunque llovía, decidimos pasear por el casco antiguo.",
+];
+
 export type WrittenPrompt = { id: string; band: string; prompt: string; tip: string };
 export const WRITTEN_PROMPTS: WrittenPrompt[] = [
   { id: "3.1", band: "A1–A2", prompt: "Describe un día normal en tu vida (rutina, casa, familia, aficiones, comidas, estudios). Usa el presente simple.", tip: "Presente simple · 5–6 líneas" },

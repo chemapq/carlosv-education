@@ -15,6 +15,8 @@ import { useI18n } from "@/lib/i18n";
 import { SelectPais, SelectSexo } from "@/components/CamposPersona";
 import { esMenor } from "@/lib/edad";
 import { useAuth } from "@/lib/useAuth";
+import { useTTS } from "@/lib/speech";
+import { alternarLectura, SelectorVoz } from "@/components/test/VoiceControls";
 import { tr } from "@/lib/adaptiveI18n";
 import { iniciar, actual, responder, terminado, nivelProvisional, resumen, tramoDePaso, NIVELES, PARTES, type Estado } from "@/lib/testEscalonado";
 import type { CVItem } from "@/lib/bancoCV";
@@ -231,16 +233,10 @@ export default function TestAdaptativoPage() {
     return Math.min(99, Math.round(((parte + state.paso / pasos) / PARTES.length) * 100));
   }, [state]);
 
+  // Guion de la comprensión auditiva sin grabación de Carlos V: voz de Cristina (o la del navegador si no hay).
+  const tts = useTTS();
   function speak(text: string) {
-    try {
-      const synth = window.speechSynthesis;
-      if (!synth) return;
-      synth.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "es-ES";
-      u.rate = 0.95 * velocidad;
-      synth.speak(u);
-    } catch {}
+    tts.speak(text, "es-ES", 0.95 * velocidad);
   }
 
   return (
@@ -418,7 +414,7 @@ export default function TestAdaptativoPage() {
               <p className="mb-4">
                 <span className="chip !border-brand text-brand">{tr(lang, "nivelPregunta", { level: current.level })}</span>
               </p>
-              <CVView key={current.id} q={current} onSpeak={speak} lang={lang} velocidad={velocidad} setVelocidad={setVelocidad} />
+              <CVView key={current.id} q={current} onSpeak={speak} tts={tts} lang={lang} velocidad={velocidad} setVelocidad={setVelocidad} />
 
               {current.accept ? (
                 <input
@@ -538,8 +534,9 @@ function Velocidad({ value, onChange, lang }: { value: number; onChange: (v: num
 }
 
 // Pregunta del test de Carlos V: instrucción, texto o audio, enunciado. La respuesta (opción o texto) va debajo.
-function CVView({ q, onSpeak, lang, velocidad, setVelocidad }: { q: CVItem; onSpeak: (t: string) => void; lang: string; velocidad: number; setVelocidad: (v: number) => void }) {
+function CVView({ q, onSpeak, tts, lang, velocidad, setVelocidad }: { q: CVItem; onSpeak: (t: string) => void; tts: ReturnType<typeof useTTS>; lang: string; velocidad: number; setVelocidad: (v: number) => void }) {
   const audioRef = useRef<HTMLAudioElement>(null);
+  const { t } = useI18n();
   useEffect(() => {
     if (audioRef.current) audioRef.current.playbackRate = velocidad;
   }, [velocidad]);
@@ -552,11 +549,12 @@ function CVView({ q, onSpeak, lang, velocidad, setVelocidad }: { q: CVItem; onSp
           {q.audio.src ? (
             <audio ref={audioRef} src={q.audio.src} controls preload="auto" className="w-full" onLoadedMetadata={(e) => (e.currentTarget.playbackRate = velocidad)} />
           ) : (
-            <button onClick={() => onSpeak(q.audio!.guion)} className="btn btn-dark">
-              🔊 {tr(lang, "listenBtn")}
+            <button onClick={() => alternarLectura(tts, () => onSpeak(q.audio!.guion))} className="btn btn-dark">
+              {tts.speaking && !tts.paused ? `⏸️ ${t("test.pauseAudio")}` : tts.paused ? `▶️ ${t("test.resumeAudio")}` : `🔊 ${tr(lang, "listenBtn")}`}
             </button>
           )}
           <Velocidad value={velocidad} onChange={setVelocidad} lang={lang} />
+          {!q.audio.src && <SelectorVoz className="mt-3" />}
         </div>
       )}
       {q.context && <p className="mb-2 text-sm text-ink-soft">{q.context}</p>}

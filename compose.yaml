@@ -3,7 +3,7 @@
 # Datos en ../datos (sobreviven a republicaciones). Secretos en ../.env (permisos 600), nunca aquí:
 # DATABASE_URL (Postgres de la instancia, host "postgres" en la red boxes-db; sin ella usa PGlite en /datos/pg),
 # AUTH_SECRET, SUPERADMIN_PASSWORD,
-# ZOHO_API_KEY, STRIPE_SECRET_KEY, ANTHROPIC_API_KEY.
+# ZOHO_API_KEY, STRIPE_SECRET_KEY, ANTHROPIC_API_KEY, ELEVENLABS_API_KEY (voz de Cristina; MP3 en /datos/voz).
 services:
   app:
     build: .

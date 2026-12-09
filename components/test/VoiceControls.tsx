@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useSTT, useTTS } from "@/lib/speech";
+import { elegirVoz, useSTT, useTTS, useVoz } from "@/lib/speech";
 import { useI18n } from "@/lib/i18n";
 
 /** Botón de micrófono. Llama onText con la transcripción (parcial/final). */
@@ -14,7 +14,8 @@ export function Mic({
 }) {
   const { t } = useI18n();
   const { supported, listening, transcript, final, confidence, start, stop } = useSTT();
-  const tts = useTTS();
+  // Lo que ha dicho el propio alumno se repite con la voz del navegador: no se manda a ElevenLabs.
+  const tts = useTTS({ soloNavegador: true });
   const [lastRecorded, setLastRecorded] = useState("");
   const cb = useRef(onText);
   cb.current = onText;
@@ -75,10 +76,10 @@ export function Mic({
           <span className="min-w-0 flex-1 truncate text-ink">“{lastRecorded}”</span>
           <button
             type="button"
-            onClick={() => tts.speak(lastRecorded, bcp47)}
+            onClick={() => alternarLectura(tts, () => tts.speak(lastRecorded, bcp47))}
             className="inline-flex items-center gap-1 rounded-full border border-[var(--color-line)] bg-white px-2.5 py-1 text-xs transition hover:border-ink"
           >
-            🔊 {t("voice.playback")}
+            {tts.speaking && !tts.paused ? `⏸️ ${t("test.pauseAudio")}` : tts.paused ? `▶️ ${t("test.resumeAudio")}` : `🔊 ${t("voice.playback")}`}
           </button>
           <button
             type="button"
@@ -93,19 +94,53 @@ export function Mic({
   );
 }
 
-/** Botón para escuchar un texto (TTS). */
+type TTS = ReturnType<typeof useTTS>;
+
+/** Pulsar mientras suena: pausa; en pausa: sigue; si no suena nada: empieza. */
+export function alternarLectura(tts: TTS, empezar: () => void) {
+  if (!tts.speaking) empezar();
+  else if (tts.paused) tts.resume();
+  else tts.pause();
+}
+
+/** Botón para escuchar un texto fijo de la web (voz elegida; si no hay, la del navegador). Mientras suena, pausa y sigue. */
 export function Listen({ text, bcp47 = "es-ES", label }: { text: string; bcp47?: string; label?: string }) {
   const { t } = useI18n();
-  const { supported, speaking, speak, stop } = useTTS();
-  if (!supported) return null;
+  const tts = useTTS();
+  if (!tts.supported) return null;
+  const sonando = tts.speaking && !tts.paused;
   return (
     <button
       type="button"
-      onClick={() => (speaking ? stop() : speak(text, bcp47))}
+      onClick={() => alternarLectura(tts, () => tts.speak(text, bcp47))}
+      aria-label={sonando ? t("test.pauseAudio") : tts.paused ? t("test.resumeAudio") : (label ?? t("mode.listen"))}
       className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-line)] bg-white px-3 py-1.5 text-sm hover:border-ink transition"
     >
-      <span>{speaking ? "⏸️" : "🔊"}</span>
-      {label ?? t("mode.listen")}
+      <span>{sonando ? "⏸️" : tts.paused ? "▶️" : "🔊"}</span>
+      {sonando ? t("test.pauseAudio") : tts.paused ? t("test.resumeAudio") : (label ?? t("mode.listen"))}
     </button>
+  );
+}
+
+/** Elegir la voz de la web: mujer (Cristina) u hombre (Fer). Vale para toda la web y se recuerda en el navegador. */
+export function SelectorVoz({ className = "" }: { className?: string }) {
+  const { t } = useI18n();
+  const voz = useVoz();
+  return (
+    <div role="radiogroup" aria-label={t("voice.choose")} className={`inline-flex items-center gap-1 text-sm ${className}`}>
+      <span className="me-1 text-ink-soft">{t("voice.choose")}:</span>
+      {(["f", "m"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={voz === v}
+          onClick={() => elegirVoz(v)}
+          className={`rounded-full border px-3 py-1 transition ${voz === v ? "border-brand bg-brand/5 text-brand" : "border-[var(--color-line)] bg-white hover:border-ink"}`}
+        >
+          {t(v === "f" ? "voice.female" : "voice.male")}
+        </button>
+      ))}
+    </div>
   );
 }

@@ -331,6 +331,9 @@ const T: Record<string, ML> = {
   dp_failed: { es: "El análisis no ha salido bien. Prueba con el CV en PDF o Word.", en: "The analysis didn't work. Try your CV as a PDF or Word file.", fr: "L'analyse n'a pas abouti. Essayez avec votre CV en PDF ou Word.", pt: "A análise não correu bem. Experimente o CV em PDF ou Word.", de: "Die Analyse hat nicht geklappt. Versuch es mit dem Lebenslauf als PDF oder Word.", it: "L'analisi non è riuscita. Prova con il CV in PDF o Word.", zh: "分析没有成功。请尝试上传 PDF 或 Word 格式的简历。", ja: "分析がうまくいきませんでした。PDFまたはWord形式の履歴書でお試しください。", hi: "जाँच ठीक से नहीं हुई। अपना CV PDF या Word में आज़माएँ।", ko: "분석이 제대로 되지 않았어요. PDF나 Word 형식으로 다시 올려 주세요.", ru: "Анализ не удался. Попробуйте загрузить резюме в PDF или Word.", ar: "لم ينجح التحليل. جرّب السيرة الذاتية بصيغة PDF أو Word.", sv: "Analysen gick inte bra. Prova med ditt cv som PDF eller Word." },
 };
 
+/** Claves del guion: la voz de Cristina (lib/vozPermitidos.ts) solo locuta las de la entrevista. */
+export const CLAVES_ENTREVISTA = Object.keys(T);
+
 /** Texto del guion en el idioma pedido (cae a inglés y luego a español). */
 export function et(lang: string, key: string, vars?: Record<string, string | number>): string {
   const e = T[key];

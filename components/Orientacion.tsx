@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/useAuth";
 import { BCP47, useSTT, useTTS } from "@/lib/speech";
+import { alternarLectura, SelectorVoz } from "@/components/test/VoiceControls";
 import { recommendCourse, getCourse, type Cefr as CefrCurso } from "@/lib/courses";
 import type { Cefr } from "@/lib/questions";
 import { et, PASOS, PERFILES, NECESIDADES, moverNivel, duracion, SEDE_DE, type Paso, type Respuestas } from "@/lib/entrevista";
@@ -25,7 +26,7 @@ type STT = ReturnType<typeof useSTT>;
  * para confirmar y cierra con el curso y la reserva. El guion es fijo (lib/entrevista).
  */
 export function Orientacion({ embedded = false }: { embedded?: boolean }) {
-  const { lang, dir } = useI18n();
+  const { lang, dir, t } = useI18n();
   const { user } = useAuth();
   const [practica, setPractica] = useState(false); // la misma entrevista en español
   const il = practica ? "es" : lang; // idioma de la entrevista
@@ -140,8 +141,8 @@ export function Orientacion({ embedded = false }: { embedded?: boolean }) {
               {et(il, "start")} →
             </button>
             {tts.supported && (
-              <button className="btn btn-ghost" onClick={() => leer(et(il, "intro"))}>
-                🔊 {et(il, "ctl_voice")}
+              <button className="btn btn-ghost" onClick={() => alternarLectura(tts, () => leer(et(il, "intro")))}>
+                {tts.speaking && !tts.paused ? `⏸️ ${t("test.pauseAudio")}` : tts.paused ? `▶️ ${t("test.resumeAudio")}` : `🔊 ${et(il, "ctl_voice")}`}
               </button>
             )}
             {tts.supported && (
@@ -149,6 +150,7 @@ export function Orientacion({ embedded = false }: { embedded?: boolean }) {
                 <input type="checkbox" checked={voz} onChange={(e) => setVoz(e.target.checked)} /> {et(il, "ctl_auto")}
               </label>
             )}
+            {tts.supported && <SelectorVoz />}
           </div>
         </div>
       )}
@@ -160,13 +162,19 @@ export function Orientacion({ embedded = false }: { embedded?: boolean }) {
             <Burbuja>{pregunta}</Burbuja>
           </div>
           {tts.supported && (
-            <div className="mt-2 flex flex-wrap gap-2">
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {tts.speaking && (
+                <button className="chip cursor-pointer" onClick={() => (tts.paused ? tts.resume() : tts.pause())}>
+                  {tts.paused ? `▶️ ${t("test.resumeAudio")}` : `⏸️ ${t("test.pauseAudio")}`}
+                </button>
+              )}
               <button className="chip cursor-pointer" onClick={() => leer(pregunta)}>
                 🔁 {et(il, "ctl_repeat")}
               </button>
               <button className="chip cursor-pointer" onClick={() => leer(pregunta, true)}>
                 🐢 {et(il, "ctl_slower")}
               </button>
+              <SelectorVoz className="ms-auto" />
             </div>
           )}
 

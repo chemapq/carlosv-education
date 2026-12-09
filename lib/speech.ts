@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Lang } from "./i18n";
 import { normalize } from "./text";
+import { idVoz, vozValida, type Voz } from "./vozFrases";
 
 export { normalize };
 
@@ -45,42 +46,220 @@ function getSR(): (new () => SRType) | null {
 }
 
 // ============================================================
-// Síntesis de voz (TTS) — lee instrucciones y preguntas
+// Síntesis de voz (TTS) — lee instrucciones y preguntas con la voz elegida (Cristina o Fer)
 // ============================================================
-export function useTTS() {
+// El navegador pide el MP3 a /api/voz/<huella de la frase> (lib/vozFrases.ts): el texto no sale del navegador y el
+// servidor solo locuta frases fijas de la web. Si la frase no es de las fijas, no hay clave de ElevenLabs o el servidor
+// falla, habla la voz del navegador (Web Speech) como antes. Tras un fallo del servidor, 5 minutos con la del navegador.
+// Un solo elemento <audio> para toda la página: lo que empieza a sonar para lo anterior, y Safari solo deja reproducir
+// sin pulsar si ese elemento ya sonó una vez tras un toque (se desbloquea con un silencio en el primer toque).
+
+const RATE_BASE = 0.95; // la velocidad normal de la voz del navegador equivale a la grabación tal cual
+const ESPERA_TRAS_FALLO = 5 * 60_000;
+
+type Sonando = { dueño: object; parar: () => void; audio?: HTMLAudioElement; navegador?: boolean; pausado?: boolean };
+let sonando: Sonando | null = null;
+let elemento: HTMLAudioElement | null = null;
+let cristinaFallaHasta = 0;
+const urls = new Map<string, string>(); // huella → URL del MP3 ya descargado (mientras dure la página)
+
+class FalloVoz extends Error {
+  constructor(public delServidor: boolean) {
+    super(delServidor ? "servidor" : "frase");
+  }
+}
+
+// WAV de un instante de silencio, para desbloquear el elemento en el primer toque (Safari, iOS).
+function silencio(): string {
+  const b = new DataView(new ArrayBuffer(46));
+  const txt = (o: number, s: string) => [...s].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  txt(0, "RIFF"); b.setUint32(4, 38, true); txt(8, "WAVE"); txt(12, "fmt ");
+  b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true);
+  b.setUint32(28, 16000, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); txt(36, "data"); b.setUint32(40, 2, true);
+  return "data:audio/wav;base64," + btoa(String.fromCharCode(...new Uint8Array(b.buffer)));
+}
+
+function audioDeLaPagina(): HTMLAudioElement {
+  if (!elemento) {
+    elemento = new Audio();
+    elemento.preload = "auto";
+    const desbloquear = () => {
+      if (sonando?.audio) return;
+      elemento!.src = silencio();
+      elemento!.play().catch(() => {});
+    };
+    document.addEventListener("pointerdown", desbloquear, { once: true, capture: true });
+  }
+  return elemento;
+}
+
+function pararTodo() {
+  const s = sonando;
+  sonando = null;
+  s?.parar();
+  if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+}
+
+async function urlDeVoz(texto: string, voz: Voz, señal: AbortSignal): Promise<string> {
+  if (!globalThis.crypto?.subtle) throw new FalloVoz(false); // sin contexto seguro no hay huella
+  const id = await idVoz(texto, voz);
+  const ya = urls.get(id);
+  if (ya) return ya;
+  const r = await fetch(`/api/voz/${id}`, { signal: señal });
+  if (!r.ok) throw new FalloVoz(r.status !== 404);
+  const url = URL.createObjectURL(await r.blob());
+  if (urls.size < 200) urls.set(id, url);
+  return url;
+}
+
+// ---------- Voz elegida (Cristina o Fer), la misma en toda la web y guardada en el navegador ----------
+const CLAVE_VOZ = "cve_voz";
+let vozActual: Voz = "f";
+let vozLeida = false;
+const oyentesVoz = new Set<() => void>();
+function vozGuardada(): Voz {
+  if (!vozLeida && typeof window !== "undefined") {
+    vozLeida = true;
+    try {
+      const v = localStorage.getItem(CLAVE_VOZ);
+      if (vozValida(v)) vozActual = v;
+    } catch {}
+  }
+  return vozActual;
+}
+/** Cambia la voz de toda la web: calla lo que suena y la siguiente frase sale con la voz nueva. */
+export function elegirVoz(v: Voz) {
+  vozActual = v;
+  vozLeida = true;
+  try {
+    localStorage.setItem(CLAVE_VOZ, v);
+  } catch {}
+  pararTodo();
+  oyentesVoz.forEach((f) => f());
+}
+const suscribirVoz = (f: () => void) => {
+  oyentesVoz.add(f);
+  return () => void oyentesVoz.delete(f);
+};
+/** La voz elegida: "f" (Cristina) o "m" (Fer). */
+export const useVoz = () => useSyncExternalStore(suscribirVoz, vozGuardada, (): Voz => "f");
+
+/**
+ * Voz de la web. `soloNavegador`: siempre la voz del navegador (la que repite lo que ha dicho el propio alumno, que no
+ * se manda a ElevenLabs). `paused`: lo que suena está en pausa (pause/resume).
+ */
+export function useTTS({ soloNavegador = false }: { soloNavegador?: boolean } = {}) {
   const [supported, setSupported] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [yo] = useState(() => ({})); // identifica a este componente como dueño de lo que suena
 
   useEffect(() => {
-    setSupported(typeof window !== "undefined" && "speechSynthesis" in window);
+    setSupported(typeof window !== "undefined" && (typeof Audio !== "undefined" || "speechSynthesis" in window));
+    if (!soloNavegador && typeof Audio !== "undefined") audioDeLaPagina();
+    // Al desmontar, calla lo que estaba diciendo este componente.
+    return () => {
+      if (sonando?.dueño === yo) pararTodo();
+    };
+  }, [soloNavegador, yo]);
+
+  const acabado = useCallback(() => {
+    setSpeaking(false);
+    setPaused(false);
   }, []);
 
-  const speak = useCallback((text: string, bcp47 = "es-ES", rate = 0.95, onEnd?: () => void) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = bcp47;
-    u.rate = rate;
-    const voices = window.speechSynthesis.getVoices();
-    const match = voices.find((v) => v.lang === bcp47) || voices.find((v) => v.lang.startsWith(bcp47.split("-")[0]));
-    if (match) u.voice = match;
-    u.onstart = () => setSpeaking(true);
-    u.onend = () => {
-      setSpeaking(false);
-      onEnd?.();
-    };
-    u.onerror = () => setSpeaking(false);
-    window.speechSynthesis.speak(u);
-  }, []);
+  const navegador = useCallback(
+    (text: string, bcp47: string, rate: number, onEnd?: () => void) => {
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) return acabado();
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = bcp47;
+      u.rate = rate;
+      const voices = window.speechSynthesis.getVoices();
+      const match = voices.find((v) => v.lang === bcp47) || voices.find((v) => v.lang.startsWith(bcp47.split("-")[0]));
+      if (match) u.voice = match;
+      const mio: Sonando = { dueño: yo, parar: acabado, navegador: true };
+      sonando = mio;
+      u.onstart = () => setSpeaking(true);
+      u.onend = () => {
+        if (sonando === mio) sonando = null;
+        acabado();
+        onEnd?.();
+      };
+      u.onerror = acabado;
+      window.speechSynthesis.speak(u);
+    },
+    [yo, acabado],
+  );
+
+  const speak = useCallback(
+    (text: string, bcp47 = "es-ES", rate = RATE_BASE, onEnd?: () => void) => {
+      if (typeof window === "undefined") return;
+      pararTodo();
+      setPaused(false);
+      if (soloNavegador || typeof Audio === "undefined" || Date.now() < cristinaFallaHasta) return navegador(text, bcp47, rate, onEnd);
+      const ctrl = new AbortController();
+      const audio = audioDeLaPagina();
+      const mio: Sonando = {
+        dueño: yo,
+        parar: () => {
+          ctrl.abort();
+          audio.pause();
+          acabado();
+        },
+      };
+      sonando = mio;
+      setSpeaking(true);
+      (async () => {
+        try {
+          const url = await urlDeVoz(text, vozGuardada(), ctrl.signal);
+          if (sonando !== mio) return;
+          audio.onended = () => {
+            if (sonando === mio) sonando = null;
+            acabado();
+            onEnd?.();
+          };
+          audio.src = url;
+          audio.defaultPlaybackRate = audio.playbackRate = rate / RATE_BASE;
+          mio.audio = audio;
+          if (!mio.pausado) await audio.play(); // si pausaron mientras se descargaba, espera a «seguir»
+        } catch (e) {
+          if (ctrl.signal.aborted || sonando !== mio) return;
+          sonando = null;
+          // Reproducción bloqueada por el navegador (sin toque previo): no suena nada y el botón de escuchar lo arranca.
+          if ((e as Error)?.name === "NotAllowedError") return acabado();
+          if (!(e instanceof FalloVoz) || e.delServidor) cristinaFallaHasta = Date.now() + ESPERA_TRAS_FALLO;
+          navegador(text, bcp47, rate, onEnd);
+        }
+      })();
+    },
+    [navegador, soloNavegador, yo, acabado],
+  );
 
   const stop = useCallback(() => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      setSpeaking(false);
-    }
+    pararTodo();
+    acabado();
+  }, [acabado]);
+
+  // Pausa y sigue lo que está sonando (la grabación de ElevenLabs o la voz del navegador).
+  const pause = useCallback(() => {
+    const s = sonando;
+    if (!s) return;
+    s.pausado = true;
+    if (s.audio) s.audio.pause();
+    else if (s.navegador) window.speechSynthesis.pause();
+    setPaused(true);
+  }, []);
+  const resume = useCallback(() => {
+    const s = sonando;
+    if (!s) return;
+    s.pausado = false;
+    if (s.audio) s.audio.play().catch(() => {});
+    else if (s.navegador) window.speechSynthesis.resume();
+    setPaused(false);
   }, []);
 
-  return { supported, speaking, speak, stop };
+  return { supported, speaking, paused, speak, stop, pause, resume };
 }
 
 // ============================================================
