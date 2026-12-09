@@ -84,6 +84,31 @@ export default function TestAdaptativoPage() {
 
   const [phase, setPhase] = useState<Phase>("perfil");
   const [objective, setObjective] = useState<string>("");
+  // Qué falta para empezar, en el orden de la pantalla: al pulsar el botón se marca en rojo y se lleva la vista al
+  // primero, en vez de dejar el botón apagado sin decir por qué.
+  const sinDatos = menor && anonimoMenor;
+  const formulario = !user && !idZoho;
+  const faltan = [
+    !objective && "objetivo",
+    ...(formulario
+      ? [
+          ...(["name", "lastName", "email", "phone", "country", "originCountry", "sex", "birthDate"] as const).filter((k) =>
+            k === "email" ? !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(person.email.trim()) : !person[k].trim(),
+          ),
+          menor && !anonimoMenor && "menor",
+          ...(sinDatos
+            ? []
+            : [
+                (fromAgency === null || (fromAgency && !groupReason)) && "agencia",
+                (llegada === null || (llegada && !fechaLlegada)) && "llegada",
+                !consent && "consent",
+              ]),
+        ]
+      : []),
+    !sinDatos && !consentVoz && "voz",
+  ].filter(Boolean) as string[];
+  const [intentado, setIntentado] = useState(false);
+  const marca = (k: string) => (intentado && faltan.includes(k) ? " rounded-xl outline outline-2 outline-offset-4 outline-red-600" : "");
 
   // El objetivo ya dado en la orientación (/empezar) no se vuelve a pedir: se preselecciona.
   useEffect(() => {
@@ -100,8 +125,11 @@ export default function TestAdaptativoPage() {
   const loggedRef = useRef(false);
 
   async function start() {
-    if (!objective || !anonOk) return;
-    const sinDatos = menor && anonimoMenor;
+    if (!objective || !anonOk) {
+      setIntentado(true);
+      document.getElementById(`campo-${faltan[0]}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     try {
       if (sinDatos) localStorage.setItem("cve_menor", "1");
       else localStorage.removeItem("cve_menor");
@@ -225,7 +253,7 @@ export default function TestAdaptativoPage() {
             <h1 className="display-lg mt-2">{tr(lang, "title")}</h1>
             <p className="mt-3 text-ink-soft">{tr(lang, "intro")}</p>
 
-            <div className="card mt-7 p-6">
+            <div id="campo-objetivo" className={`card mt-7 p-6${marca("objetivo")}`}>
               <h2 className="text-lg font-medium">{tr(lang, "q1title")}</h2>
               <p className="mt-1 text-sm text-ink-soft">{tr(lang, "q1sub")}</p>
               <div className="mt-4 grid gap-2 sm:grid-cols-2">
@@ -260,7 +288,7 @@ export default function TestAdaptativoPage() {
                     ["sex", t("test.field.sex"), "sexo", true],
                     ["birthDate", t("test.field.birthDate"), "date", true],
                   ] as const).map(([k, label, type, req]) => (
-                    <label key={k} className="text-sm">
+                    <label key={k} id={`campo-${k}`} className={`text-sm${marca(k)}`}>
                       <span className="mb-1 block text-ink-soft">{req ? `${label} (${t("form.required")})` : label}</span>
                       {type === "pais" ? (
                         <SelectPais label={label} value={person[k]} onChange={(v) => setPerson((p) => ({ ...p, [k]: v }))} />
@@ -278,7 +306,7 @@ export default function TestAdaptativoPage() {
                   ))}
                 </div>
                 {menor && (
-                  <div className="mt-3 rounded-xl border border-brand bg-brand/5 p-3 text-sm text-brand">
+                  <div id="campo-menor" className={`mt-3 rounded-xl border border-brand bg-brand/5 p-3 text-sm text-brand${marca("menor")}`}>
                     <p>{t("form.minor14")}</p>
                     <label className="mt-2 flex items-start gap-2 text-ink">
                       <input type="checkbox" checked={anonimoMenor} onChange={(e) => setAnonimoMenor(e.target.checked)} className="mt-1 accent-[var(--color-brand)]" />
@@ -286,7 +314,7 @@ export default function TestAdaptativoPage() {
                     </label>
                   </div>
                 )}
-                <fieldset className="mt-4">
+                <fieldset id="campo-agencia" className={`mt-4${marca("agencia")}`}>
                   <legend className="text-sm text-ink-soft">{`${t("reco.agencyQ")} (${t("form.required")})`}</legend>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {([[false, t("reco.agencyNo")], [true, t("reco.agencyYes")]] as const).map(([v, label]) => (
@@ -315,7 +343,7 @@ export default function TestAdaptativoPage() {
                     </select>
                   )}
                 </fieldset>
-                <fieldset className="mt-4">
+                <fieldset id="campo-llegada" className={`mt-4${marca("llegada")}`}>
                   <legend className="text-sm text-ink-soft">{`${t("reg.arrivalQ")} (${t("form.required")})`}</legend>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {([[true, t("reg.yes")], [false, t("reg.no")]] as const).map(([v, label]) => (
@@ -343,7 +371,7 @@ export default function TestAdaptativoPage() {
                     </label>
                   )}
                 </fieldset>
-                <label className="mt-4 flex items-start gap-2.5 text-sm text-ink-soft">
+                <label id="campo-consent" className={`mt-4 flex items-start gap-2.5 text-sm text-ink-soft${marca("consent")}`}>
                   <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 accent-[var(--color-brand)]" />
                   <span>
                     {t("auth.consent")}{" "}
@@ -354,7 +382,7 @@ export default function TestAdaptativoPage() {
             )}
 
             {!(menor && anonimoMenor) && (
-            <label className="card mt-5 flex items-start gap-2.5 p-5 text-sm text-ink-soft">
+            <label id="campo-voz" className={`card mt-5 flex items-start gap-2.5 p-5 text-sm text-ink-soft${marca("voz")}`}>
               <input type="checkbox" checked={consentVoz} onChange={(e) => setConsentVoz(e.target.checked)} className="mt-1 accent-[var(--color-brand)]" />
               <span>
                 {`${t("consent.voz")} (${t("form.required")})`}{" "}
@@ -363,9 +391,12 @@ export default function TestAdaptativoPage() {
             </label>
             )}
 
-            <button onClick={start} disabled={!objective || !anonOk} className="btn btn-primary mt-7 w-full text-base disabled:opacity-40">
+            <button onClick={start} aria-describedby="faltan" className={`btn btn-primary mt-7 w-full text-base${!objective || !anonOk ? " opacity-60" : ""}`}>
               {tr(lang, "start")} →
             </button>
+            <p id="faltan" role="alert" className="mt-3 text-center text-sm text-red-700">
+              {intentado && (!objective || !anonOk) ? tr(lang, "faltan") : ""}
+            </p>
           </div>
         )}
 

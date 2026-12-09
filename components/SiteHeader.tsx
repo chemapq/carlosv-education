@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Logo } from "./Logo";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { useI18n } from "@/lib/i18n";
@@ -11,9 +12,14 @@ export function SiteHeader() {
   const { t } = useI18n();
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
+  const pathname = usePathname() ?? "";
   const panelHref = user?.role === "admin" || user?.role === "superadmin" ? "/admin" : user?.role === "grupo" ? "/grupos" : "/panel";
+  // Evaluación, Orientación y «Evaluar mi español» son del evaluador: solo para visitantes y alumnos. No los ven el
+  // equipo (admin, superadmin), las cuentas del gestor ni nadie dentro de las páginas del gestor de grupos.
+  const enGestor = /^\/(grupos|programa|admin\/grupos)(\/|$)/.test(pathname);
+  const delEvaluador = !enGestor && !["admin", "superadmin", "grupo"].includes(user?.role ?? "");
 
-  const navLinks = (
+  const navLinks = delEvaluador && (
     <>
       {/* Fase 1 (Juan Antonio): solo Evaluación y Orientación. Acreditación y Rutas formativas, en 1-1,5 años.
           Evaluación va directa al test adaptativo (entrada principal desde el 1/10); el clásico sigue en /evaluacion
@@ -55,7 +61,7 @@ export function SiteHeader() {
             ) : (
               <Link href="/acceder" className="text-sm text-ink-soft hover:text-ink">{t("auth.access")}</Link>
             )}
-            <Link href="/empezar" className="btn btn-primary !py-2 !px-4 text-sm">{t("nav.start")}</Link>
+            {delEvaluador && <Link href="/empezar" className="btn btn-primary !py-2 !px-4 text-sm">{t("nav.start")}</Link>}
           </div>
 
           {/* Hamburguesa móvil */}
@@ -80,8 +86,8 @@ export function SiteHeader() {
       {open && (
         <div className="border-t border-[var(--color-line)] bg-white md:hidden">
           <nav className="container-cve flex flex-col gap-1 py-3 text-ink-soft">
-            <div className="flex flex-col gap-3 py-2">{navLinks}</div>
-            <div className="hairline my-1" />
+            {navLinks && <div className="flex flex-col gap-3 py-2">{navLinks}</div>}
+            {navLinks && <div className="hairline my-1" />}
             {user ? (
               <>
                 <Link href={panelHref} onClick={() => setOpen(false)} className="py-2 hover:text-ink">{t("auth.myPanel")}</Link>
@@ -90,7 +96,7 @@ export function SiteHeader() {
             ) : (
               <Link href="/acceder" onClick={() => setOpen(false)} className="py-2 hover:text-ink">{t("auth.access")}</Link>
             )}
-            <Link href="/empezar" onClick={() => setOpen(false)} className="btn btn-primary mt-2 text-sm">{t("nav.start")}</Link>
+            {delEvaluador && <Link href="/empezar" onClick={() => setOpen(false)} className="btn btn-primary mt-2 text-sm">{t("nav.start")}</Link>}
           </nav>
         </div>
       )}
