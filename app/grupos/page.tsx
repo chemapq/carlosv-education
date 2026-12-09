@@ -7,6 +7,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { useI18n } from "@/lib/i18n";
 import { tg, fechaCorta, type ClaveGrupo } from "@/lib/grupos/textos";
 import { Enlaces } from "@/components/grupos/Enlaces";
+import { Lion } from "@/components/Logo";
 
 type Estado = {
   id: string;
@@ -90,18 +91,25 @@ export default function GruposPage() {
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="eyebrow text-brand">{t(`rol_${d.persona.rol}` as ClaveGrupo)}</p>
-                <h1 className="display-lg mt-1">{d.programa?.nombre}</h1>
-                <p className="mt-1 text-ink-soft">
-                  {d.programa?.colegio} · {d.programa?.destino}
-                  {d.programa?.fecha_inicio ? ` · ${fechaCorta(lang, d.programa.fecha_inicio)} – ${fechaCorta(lang, d.programa.fecha_fin)}` : ""}
+            <div className="panel-oscuro rounded-[1.6rem] p-6 sm:p-8">
+              <Lion size={320} className="pointer-events-none absolute -bottom-20 -right-16 opacity-10 brightness-0 invert" />
+              <div className="relative flex flex-wrap items-start justify-between gap-3 text-sm">
+                <p className="eyebrow text-white/80">{t(`rol_${d.persona.rol}` as ClaveGrupo)} · {d.programa?.colegio}</p>
+                <p>
+                  {t("hola", { nombre: d.persona.nombre })} ·{" "}
+                  <button onClick={salir} className="text-white/80 underline">{t("salir")}</button>
                 </p>
               </div>
-              <div className="text-right text-sm">
-                <p>{t("hola", { nombre: d.persona.nombre })}</p>
-                <button onClick={salir} className="mt-1 text-ink-soft underline">{t("salir")}</button>
+              <div className="relative mt-4 flex flex-wrap items-end justify-between gap-6">
+                <div className="min-w-0">
+                  <h1 className="display-xl">{d.programa?.destino}</h1>
+                  <span className="trazo !my-2" aria-hidden />
+                  <p className="text-white/85">
+                    {d.programa?.nombre}
+                    {d.programa?.fecha_inicio ? ` · ${fechaCorta(lang, d.programa.fecha_inicio)} – ${fechaCorta(lang, d.programa.fecha_fin)}` : ""}
+                  </p>
+                </div>
+                <CuentaAtras inicio={d.programa?.fecha_inicio} t={t} />
               </div>
             </div>
             {(d.cuentas?.length ?? 0) > 1 && (
@@ -177,7 +185,7 @@ function Seccion({ titulo, children, extra }: { titulo: string; children: ReactN
   return (
     <section className="card mt-6 p-5 sm:p-6">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-medium">{titulo}</h2>
+        <h2 className="font-display text-2xl tracking-wide">{titulo}</h2>
         {extra}
       </div>
       {children}
@@ -213,7 +221,20 @@ function PanelProfesor({ d, t, lang, recargar }: P) {
           </a>
         }
       >
-        <p className="text-sm text-ink-soft">{t("resumen", { listos, total: parts.length })}</p>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {([
+            [t("participantes"), parts.length, "border-[var(--color-line)]"],
+            [t("estado_verde"), listos, "border-emerald-200"],
+            [t("estado_ambar"), parts.filter((p) => p.semaforo === "ambar").length, "border-amber-200"],
+            [t("estado_rojo"), parts.filter((p) => p.semaforo === "rojo").length, "border-brand bg-brand text-white"],
+          ] as const).map(([k, n, c]) => (
+            <div key={k} className={`rounded-2xl border p-4 ${c}`}>
+              <div className="font-display text-5xl leading-none">{n}</div>
+              <div className="mt-1 text-sm opacity-80">{k}</div>
+            </div>
+          ))}
+        </div>
+        <p className="mt-3 text-sm text-ink-soft">{t("resumen", { listos, total: parts.length })}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder={t("buscar")} className="min-w-[14rem] flex-1 rounded-xl border border-[var(--color-line)] bg-white p-2 text-sm" />
           {(["todos", "pendientes", "vencidos"] as const).map((f) => (
@@ -352,6 +373,34 @@ function AltaProfesor({ t, recargar }: { t: P["t"]; recargar: () => Promise<void
   );
 }
 
+// Días que faltan para la salida; no se muestra si no hay fecha o el viaje ya empezó.
+function CuentaAtras({ inicio, t }: { inicio?: string | null; t: P["t"] }) {
+  const [dias, setDias] = useState<number | null>(null);
+  useEffect(() => {
+    if (!inicio) return;
+    const n = Math.ceil((new Date(`${String(inicio).slice(0, 10)}T00:00:00`).getTime() - Date.now()) / 86400000);
+    queueMicrotask(() => setDias(n));
+  }, [inicio]);
+  if (dias == null || dias < 0) return null;
+  return (
+    <div className="rounded-2xl border border-white/25 bg-white/10 px-5 py-3 text-center">
+      <div className="font-display text-5xl leading-none">{dias}</div>
+      <div className="text-xs uppercase tracking-[.16em] text-white/80">{t("faltan_dias")}</div>
+    </div>
+  );
+}
+
+function Anillo({ hechos, total }: { hechos: number; total: number }) {
+  const pct = total ? Math.round((hechos / total) * 100) : 100;
+  return (
+    <div aria-hidden className="grid h-20 w-20 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(var(--color-brand) ${pct}%, var(--color-bone-2) 0)` }}>
+      <div className="grid h-[62px] w-[62px] place-items-center rounded-full bg-white font-display text-2xl">
+        {hechos}/{total}
+      </div>
+    </div>
+  );
+}
+
 // ---------------- Participante y familia ----------------
 
 function PanelParticipante({ d, t, lang, recargar }: P) {
@@ -359,11 +408,19 @@ function PanelParticipante({ d, t, lang, recargar }: P) {
   const reqs = d.requisitos ?? [];
   const docs = d.documentos ?? [];
   const pend = e.pendientes.map((p) => (p === "salud" ? t("salud") : p.replace(/^doc:/, "").replace(/^pago:/, "")));
+  // Lo que cuenta para estar listo: documentos obligatorios, plazos de pago y la ficha de salud.
+  const total = Math.max(pend.length, reqs.filter((r) => r.obligatorio).length + (d.plazos ?? []).length + 1);
 
   return (
     <>
       <Seccion titulo={t("pendientes")}>
-        <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs ${COLOR[e.semaforo]}`}>{t(`estado_${e.semaforo}` as ClaveGrupo)}</span>
+        <div className="flex items-center gap-4">
+          <Anillo hechos={Math.max(0, total - pend.length)} total={total} />
+          <div>
+            <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs ${COLOR[e.semaforo]}`}>{t(`estado_${e.semaforo}` as ClaveGrupo)}</span>
+            <p className="mt-1 text-sm text-ink-soft">{t("hecho", { hechos: Math.max(0, total - pend.length), total })}</p>
+          </div>
+        </div>
         {pend.length ? (
           <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
             {pend.map((p) => (

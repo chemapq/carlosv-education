@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
+import { Lion } from "@/components/Logo";
 import { useI18n } from "@/lib/i18n";
 import { SelectPais, SelectSexo } from "@/components/CamposPersona";
 import { esMenor } from "@/lib/edad";
@@ -158,6 +159,10 @@ export default function TestAdaptativoPage() {
     setPhase("run");
   }
 
+  const submitRef = useRef(() => {});
+  useEffect(() => {
+    submitRef.current = submit;
+  });
   function submit() {
     if (!respondida || chosen == null || !state) return;
     const s2 = responder(state, chosen);
@@ -225,16 +230,30 @@ export default function TestAdaptativoPage() {
     router.push("/recomendacion");
   }
 
-  // Avance aproximado: parte en curso y, dentro de ella, nivel o bloque.
-  const progressPct = useMemo(() => {
+  // Avance aproximado dentro de la parte en curso (nivel o bloque); la barra va por destreza.
+  const pasoPct = useMemo(() => {
     if (!state) return 0;
-    const parte = PARTES.indexOf(state.parte);
     const pasos = state.parte === "gramatica" ? NIVELES.length : 3;
-    return Math.min(99, Math.round(((parte + state.paso / pasos) / PARTES.length) * 100));
+    return Math.min(95, Math.round((state.paso / pasos) * 100));
   }, [state]);
 
   // Guion de la comprensión auditiva sin grabación de Carlos V: voz de Cristina (o la del navegador si no hay).
   const tts = useTTS();
+  // Respuestas con el teclado: A, B, C… eligen opción; Intro pasa a la siguiente.
+  useEffect(() => {
+    if (phase !== "run" || !current) return;
+    const n = current.accept ? 0 : (current.options ?? []).length;
+    function tecla(e: KeyboardEvent) {
+      const tag = (e.target as HTMLElement).tagName;
+      if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
+      const i = "abcdef".indexOf(e.key.toLowerCase());
+      if (i > -1 && i < n) setChosen(i);
+      else if (e.key === "Enter" && tag !== "BUTTON") submitRef.current();
+    }
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [phase, current]);
+
   function speak(text: string) {
     tts.speak(text, "es-ES", 0.95 * velocidad);
   }
@@ -242,12 +261,28 @@ export default function TestAdaptativoPage() {
   return (
     <div dir={dir}>
       <SiteHeader />
-      <div className="container-cve max-w-3xl py-8 md:py-12">
+      <div className={`container-cve py-8 md:py-12 ${phase === "perfil" ? "" : "max-w-3xl"}`}>
         {phase === "perfil" && (
           <div>
-            <span className="eyebrow text-brand">{tr(lang, "eyebrow")}</span>
-            <h1 className="display-lg mt-2">{tr(lang, "title")}</h1>
-            <p className="mt-3 text-ink-soft">{tr(lang, "intro")}</p>
+            <section className="grid items-center gap-8 md:grid-cols-[1.1fr_.9fr]">
+              <div className="rise relative">
+                <span className="eyebrow text-brand">{tr(lang, "title")}</span>
+                <h1 className="display-xl mt-3">{tr(lang, "eyebrow")}</h1>
+                <span className="trazo" aria-hidden />
+                <p className="text-lg text-ink-soft">{tr(lang, "intro")}</p>
+                <ol className="mt-6 grid gap-3 sm:grid-cols-3">
+                  {PARTES.map((p, i) => (
+                    <li key={p} className="border-t-[3px] border-brand pt-2 font-display text-2xl leading-none">
+                      {i + 1} · {tr(lang, `skill_${p}`)}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+              {/* Ilustración de la marca, recortada para dejar fuera el texto del cartel. */}
+              <div aria-hidden className="rise-2 hidden min-h-[440px] rounded-[1.6rem] bg-[url('/brand/hero-espanol.png')] bg-[length:178%_auto] bg-[position:right_62%] bg-no-repeat md:block" />
+            </section>
+
+            <div className="mx-auto mt-10 max-w-3xl">
 
             <div id="campo-objetivo" className={`card mt-7 p-6${marca("objetivo")}`}>
               <h2 className="text-lg font-medium">{tr(lang, "q1title")}</h2>
@@ -393,20 +428,30 @@ export default function TestAdaptativoPage() {
             <p id="faltan" role="alert" className="mt-3 text-center text-sm text-red-700">
               {intentado && (!objective || !anonOk) ? tr(lang, "faltan") : ""}
             </p>
+            </div>
           </div>
         )}
 
         {phase === "run" && current && state && (
           <div>
             <div className="mb-6">
-              <div className="flex items-center justify-between text-xs text-ink-soft">
-                <span>
-                  {PARTES.indexOf(state.parte) + 1}/{PARTES.length} · {tr(lang, `skill_${state.parte}`)} · {tramoDePaso(state.parte, state.paso)}
-                </span>
-                <span>{tr(lang, "qWord", { n: state.respuestas.length + 1 })}</span>
+              <div className="grid grid-cols-3 gap-2">
+                {PARTES.map((p, i) => {
+                  const enCurso = PARTES.indexOf(state.parte);
+                  const pct = i < enCurso ? 100 : i > enCurso ? 0 : pasoPct;
+                  return (
+                    <div key={p} className={`text-xs ${i === enCurso ? "text-ink" : "text-ink-soft"}`}>
+                      {tr(lang, `skill_${p}`)}
+                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--color-line)]">
+                        <div className={`h-full rounded-full transition-all ${i < enCurso ? "bg-ink" : "bg-brand"}`} style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-line)]">
-                <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${progressPct}%` }} />
+              <div className="mt-2 flex items-center justify-between text-xs text-ink-soft">
+                <span>{tramoDePaso(state.parte, state.paso)}</span>
+                <span>{tr(lang, "qWord", { n: state.respuestas.length + 1 })}</span>
               </div>
             </div>
 
@@ -428,15 +473,10 @@ export default function TestAdaptativoPage() {
                   className="mt-6 w-full rounded-xl border border-[var(--color-line)] bg-white p-3.5 outline-none focus:border-brand"
                 />
               ) : (
-              <div className="mt-6 space-y-2">
+              <div role="radiogroup" className="mt-6 space-y-2">
                 {(current.options ?? []).map((opt, i) => (
-                  <button
-                    key={i}
-                    onClick={() => setChosen(i)}
-                    className={`block w-full rounded-xl border p-3.5 text-start transition ${
-                      chosen === i ? "border-brand bg-brand/5 text-brand" : "border-[var(--color-line)] hover:border-ink"
-                    }`}
-                  >
+                  <button key={i} type="button" role="radio" aria-checked={chosen === i} onClick={() => setChosen(i)} className="opcion">
+                    <kbd>{"ABCDEF"[i]}</kbd>
                     {opt}
                   </button>
                 ))}
@@ -453,40 +493,52 @@ export default function TestAdaptativoPage() {
 
         {phase === "result" && resultado && (
           <div>
-            <span className="eyebrow text-brand">{tr(lang, "resultEyebrow")}</span>
-            <div className="mt-4 flex flex-wrap items-center gap-5">
-              {/* Distintivo del nivel provisional (informe del 23/10, 2.1.C). */}
-              <div
-                role="img"
-                aria-label={`${tr(lang, "globalLabel")}: ${resultado.nivel}`}
-                className="flex h-36 w-36 shrink-0 flex-col items-center justify-center rounded-full border-4 border-double border-brand bg-brand/5 text-center"
-              >
-                <div className="px-4 text-[9px] uppercase leading-tight tracking-wider text-ink-soft">Carlos V<br />Education</div>
-                <div className="font-display text-5xl leading-none text-brand">{resultado.nivel}</div>
-                <div className="mt-1 text-xs text-ink-soft">MCER</div>
+            <div className="card overflow-hidden md:grid md:grid-cols-[minmax(0,300px)_1fr]">
+              <div className="relative overflow-hidden bg-brand p-7 text-white">
+                <span className="eyebrow opacity-85">{tr(lang, "resultEyebrow")}</span>
+                {/* Distintivo del nivel provisional (informe del 23/10, 2.1.C). */}
+                <div role="img" aria-label={`${tr(lang, "globalLabel")}: ${resultado.nivel}`} className="sello mt-5">
+                  <div>
+                    <div className="text-[9px] uppercase leading-tight tracking-[.16em] opacity-85">Carlos V<br />Education</div>
+                    <div className="font-display text-7xl leading-none">{resultado.nivel}</div>
+                    <div className="text-xs opacity-85">MCER</div>
+                  </div>
+                </div>
+                <Lion size={260} className="pointer-events-none absolute -bottom-16 -right-16 opacity-10 brightness-0 invert" />
               </div>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 p-6 md:p-7">
                 <div className="text-sm text-ink-soft">{tr(lang, "globalLabel")}</div>
-                <p className="mt-1 text-sm text-ink-soft">{tr(lang, "resultLead")}</p>
+                <div aria-hidden className="mt-3">
+                  <div className="grid grid-cols-6 gap-1">
+                    {NIVELES.map((n, i) => (
+                      <div key={n} className={`h-3 rounded-sm ${i <= NIVELES.indexOf(resultado.nivel as (typeof NIVELES)[number]) ? "bg-brand" : "bg-[var(--color-bone-2)]"}`} />
+                    ))}
+                  </div>
+                  <div className="mt-1 grid grid-cols-6 font-display text-xl">
+                    {NIVELES.map((n) => (
+                      <span key={n} className={n === resultado.nivel ? "text-brand" : "text-ink-soft"}>{n}</span>
+                    ))}
+                  </div>
+                </div>
+                <p className="mt-4 text-sm text-ink-soft">{tr(lang, "resultLead")}</p>
+                <div className="mt-4 grid gap-2">
+                  {resultado.partes.map((x) => (
+                    <div key={x.destreza} className="rounded-2xl border border-[var(--color-line)] p-4">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-sm">{tr(lang, `skill_${x.destreza}`)}</span>
+                        <span className="font-display text-3xl leading-none text-brand">{x.nivel}</span>
+                      </div>
+                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-line)]">
+                        <div className="h-full rounded-full bg-brand" style={{ width: `${Math.round(((NIVELES.indexOf((x.nivel ?? "A1") as (typeof NIVELES)[number]) + 1) / NIVELES.length) * 100)}%` }} />
+                      </div>
+                      <div className="mt-1 text-xs text-ink-soft">{tr(lang, "hits", { c: x.aciertos, n: x.preguntas })}</div>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
             <div role="note" className="mt-5 rounded-2xl border-2 border-brand bg-brand/5 p-4 text-sm font-medium text-ink">
               ⚠️ {tr(lang, "avisoLegal")}
-            </div>
-
-            <div className="card mt-6 divide-y divide-[var(--color-line)]">
-              {resultado.partes.map((x) => (
-                <div key={x.destreza} className="p-5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium">{tr(lang, `skill_${x.destreza}`)}</span>
-                    <span className="chip !border-brand text-brand">{x.nivel}</span>
-                  </div>
-                  <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[var(--color-line)]">
-                    <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${Math.round(((NIVELES.indexOf((x.nivel ?? "A1") as (typeof NIVELES)[number]) + 1) / NIVELES.length) * 100)}%` }} />
-                  </div>
-                  <div className="mt-1 text-xs text-ink-soft">{tr(lang, "hits", { c: x.aciertos, n: x.preguntas })}</div>
-                </div>
-              ))}
             </div>
 
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
