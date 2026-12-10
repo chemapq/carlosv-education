@@ -4,7 +4,7 @@ import { currentUser } from "@/lib/auth";
 import { registrarEvaluacion, idZohoValido, MOTIVOS_GRUPO } from "@/lib/db";
 import { esMenor } from "@/lib/edad";
 import { SEXOS } from "@/lib/paises";
-import { sincronizarConZohoSinFallar } from "@/lib/zoho";
+import { sincronizarConZohoSinFallar } from "@/lib/zohoCola";
 
 export const runtime = "nodejs";
 

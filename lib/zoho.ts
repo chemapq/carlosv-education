@@ -101,6 +101,17 @@ const CAMPO_CANAL = "Canal";
 
 export const zohoActivo = () => config() !== null;
 
+/**
+ * Error de Zoho. `reintentable`: vale la pena volver a intentarlo más tarde (red caída, Zoho
+ * caído, límite de peticiones, token). Un 400 (dato rechazado) no se arregla reintentando.
+ */
+export class ErrorZoho extends Error {
+  constructor(mensaje: string, readonly reintentable: boolean) {
+    super(mensaje);
+  }
+}
+const reintentableHttp = (status: number) => status === 401 || status === 408 || status === 429 || status >= 500;
+
 // ---------------- HTTP y OAuth ----------------
 
 let fetchImpl: typeof fetch = (...a) => fetch(...a);
@@ -123,7 +134,7 @@ async function accessToken(c: Config): Promise<string> {
     const body = new URLSearchParams({ grant_type: "refresh_token", client_id: c.clientId, client_secret: c.clientSecret, refresh_token: c.refreshToken });
     const r = await fetchImpl(`${c.accounts}/oauth/v2/token`, { method: "POST", body, signal: AbortSignal.timeout(15_000) });
     const j = (await r.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error?: string };
-    if (!r.ok || !j.access_token) throw new Error(`zoho_token: ${j.error || r.status}`);
+    if (!r.ok || !j.access_token) throw new ErrorZoho(`zoho_token: ${j.error || r.status}`, j.error !== "invalid_client");
     token = { valor: j.access_token, caduca: Date.now() + (j.expires_in ?? 3600) * 1000 };
     return token.valor;
   })().finally(() => (renovando = null));
@@ -140,7 +151,7 @@ async function crm(c: Config, method: string, ruta: string, body?: unknown): Pro
   if (r.status === 204) return null; // búsqueda sin resultados
   const json = (await r.json().catch(() => null)) as Record<string, unknown> | null;
   if (r.status === 401) token = null; // token revocado o caducado antes de tiempo: se renueva en la siguiente llamada
-  if (!r.ok) throw new Error(`zoho ${method} ${ruta.split("?")[0]}: HTTP ${r.status} ${JSON.stringify(json)?.slice(0, 300)}`);
+  if (!r.ok) throw new ErrorZoho(`zoho ${method} ${ruta.split("?")[0]}: HTTP ${r.status} ${JSON.stringify(json)?.slice(0, 300)}`, reintentableHttp(r.status));
   return json;
 }
 
@@ -188,7 +199,8 @@ async function buscar(c: Config, modulo: string, filtro: Record<string, string>,
 async function guardar(c: Config, method: "POST" | "PUT", modulo: string, registro: Record<string, unknown>): Promise<string> {
   const json = await crm(c, method, encodeURIComponent(modulo), { data: [registro] });
   const r = (json?.data as { status?: string; code?: string; message?: string; details?: { id?: string } }[] | undefined)?.[0];
-  if (r?.status !== "success" || !r.details?.id) throw new Error(`zoho ${method} ${modulo}: ${r?.code ?? "?"} ${r?.message ?? ""} ${JSON.stringify(r?.details ?? {})}`);
+  if (r?.status !== "success" || !r.details?.id)
+    throw new ErrorZoho(`zoho ${method} ${modulo}: ${r?.code ?? "?"} ${r?.message ?? ""} ${JSON.stringify(r?.details ?? {})}`, false);
   return r.details.id;
 }
 
@@ -276,7 +288,7 @@ export async function sincronizarConZoho(d: DatosEvaluador): Promise<ResultadoZo
   const c = config();
   if (!c) return { accion: "desactivado" };
   const email = d.email.trim().toLowerCase();
-  if (!email.includes("@")) throw new Error("zoho: email no válido");
+  if (!email.includes("@")) throw new ErrorZoho("zoho: email no válido", false);
   const fecha = d.fecha_nacimiento && /^\d{4}-\d{2}-\d{2}$/.test(d.fecha_nacimiento) ? d.fecha_nacimiento : null;
   const datos = { ...d, email, fecha_nacimiento: fecha };
 
@@ -313,15 +325,4 @@ export async function sincronizarConZoho(d: DatosEvaluador): Promise<ResultadoZo
   const grupo = posibles.find((p) => p.modulo.nombre === "Personas" && vieneConGrupo(p.registro));
   if (grupo) await marcarCanal(email, "B2B", String(grupo.registro[CAMPO_PRESUPUESTO]).trim());
   return { accion: "lead_revision", id, coincide: posibles.map((p) => ({ modulo: p.modulo.nombre, id: p.registro.id, por: p.por })) };
-}
-
-/** Para las rutas: nunca lanza ni bloquea la respuesta al alumno; deja rastro en el log. */
-export async function sincronizarConZohoSinFallar(d: DatosEvaluador): Promise<void> {
-  if (!zohoActivo()) return;
-  try {
-    const r = await sincronizarConZoho(d);
-    console.log("[zoho]", JSON.stringify({ email: d.email, ...r }));
-  } catch (e) {
-    console.error("[zoho] no se pudo sincronizar", JSON.stringify({ email: d.email, error: String(e) }));
-  }
 }

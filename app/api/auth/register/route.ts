@@ -3,7 +3,7 @@ import { createUser, getUserByEmail } from "@/lib/db";
 import { makeHash, setSessionCookie, publicUser, seedSuperadmin } from "@/lib/auth";
 import { esMenor } from "@/lib/edad";
 import { SEXOS } from "@/lib/paises";
-import { sincronizarConZohoSinFallar } from "@/lib/zoho";
+import { sincronizarConZohoSinFallar } from "@/lib/zohoCola";
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 120) : undefined);
 

@@ -29,7 +29,7 @@ npm test       # capa de datos y API v1 contra Postgres en memoria
 
 ## Zoho (`/api/v1`, contrato en `/api/v1/openapi.json`)
 
-Arquitectura acordada por Leo con Paco (técnico de Zoho de Carlos V) el 1/10/2026: **Zoho consulta nuestra API a demanda; la app no escribe en Zoho.**
+Arquitectura acordada por Leo con Paco (técnico de Zoho de Carlos V) el 1/10/2026: Zoho consulta nuestra API a demanda. Zoho nunca llegó a implementar esa importación; desde el 9/12/2026 **la app también escribe en Zoho** (ver «Escritura en Zoho desde el evaluador»).
 
 - `GET /api/v1/alumnos?desde=` — alumnos (con cuenta o solo lead) nuevos o con cambios, con su último nivel.
 - `GET /api/v1/alumnos/{email}` — ficha con todo el histórico de niveles.
@@ -66,7 +66,17 @@ Campos que se escriben (Personas = `Contacts`; nombres leídos del CRM de Carlos
 | `utm_campaign` | `Nombre_de_Campa_a` | igual |
 | Origen (solo al crear el lead) | — | `Lead_Source` = «App Carlos V Education» |
 
-Solo se envían campos con valor (nunca se borra lo que ya hay en Zoho), y en los desplegables solo valores que Zoho ya tiene (unos 40 países se escriben distinto y se omiten). No se escriben el nivel del test ni `Acepta_recibir_info_comercial`: ese consentimiento solo lo da la persona. Si Zoho falla, el alumno no lo nota: queda en el log como `[zoho] no se pudo sincronizar`.
+Solo se envían campos con valor (nunca se borra lo que ya hay en Zoho), y en los desplegables solo valores que Zoho ya tiene (unos 40 países se escriben distinto y se omiten). No se escriben el nivel del test ni `Acepta_recibir_info_comercial`: ese consentimiento solo lo da la persona. Si Zoho falla, el alumno no lo nota.
+
+**Reintentos** (`lib/zohoCola.ts`). Si Zoho no responde (red, caída, límite de peticiones, token), el envío se guarda en la tabla `zoho_pendientes` y se reintenta cada minuto con esperas crecientes: 1, 5, 15 y 30 minutos, y luego cada hora, hasta 24 intentos (~1 día). Si llegan datos nuevos de la misma persona mientras hay algo pendiente, se suman al pendiente (mandan los nuevos), para que un reintento antiguo nunca pise datos recientes. Un dato que Zoho rechaza (HTTP 400) no se reintenta. Lo que no sale queda con `estado = 'fallido'` y en el log como `[zoho] envío abandonado: revisar a mano`. Al enviarse, la fila se borra; la purga diaria (`RETENCION_DIAS`) borra lo que quede.
+
+```sql
+select email, estado, intentos, ultimo_error, proximo from zoho_pendientes order by id;
+```
+
+**Entornos.** QA usa el **sandbox** de Zoho de Carlos V: `ZOHO_CRM_API_URL=https://sandbox.zohoapis.eu` y un refresh token con acceso al sandbox (el mismo Self Client que producción). Producción usa `https://www.zohoapis.eu`. En el servidor van en `../.env`, junto al resto de secretos (`compose.yaml`).
+
+Pendiente de decidir: [preguntas para Carlos V](docs/ZOHO_PREGUNTAS_CARLOS_V.md) y [ajustes en la app para Santiago](docs/ZOHO_PARA_SANTIAGO.md) (países e identificación por email).
 
 ## Informe del 23/10 (Carlos V)
 

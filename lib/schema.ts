@@ -171,6 +171,22 @@ create table if not exists audios (
 );
 create index if not exists audios_ts_idx on audios (created_at);
 
+-- Envíos a Zoho que fallaron y se reintentan (lib/zohoCola.ts). Lleva datos personales: se borra al
+-- enviarse y, si no, a los RETENCION_DIAS (lib/retencion.ts).
+create table if not exists zoho_pendientes (
+  id           serial primary key,
+  email        text not null,               -- en minúsculas; uno por email: los datos nuevos se suman al pendiente
+  datos        jsonb not null,               -- DatosEvaluador
+  estado       text not null default 'pendiente' check (estado in ('pendiente', 'fallido')),
+  intentos     integer not null default 0,
+  ultimo_error text,
+  proximo      timestamptz not null default now(),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create unique index if not exists zoho_pendientes_email_idx on zoho_pendientes (email) where estado = 'pendiente';
+create index if not exists zoho_pendientes_proximo_idx on zoho_pendientes (proximo) where estado = 'pendiente';
+
 create table if not exists soporte (
   id         serial primary key,
   email      text,
