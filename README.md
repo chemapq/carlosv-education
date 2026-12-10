@@ -40,7 +40,7 @@ Autenticación: `Authorization: Bearer <ZOHO_API_KEY>`. Las fotos del proctoring
 
 ### Escritura en Zoho desde el evaluador (9/12/2026)
 
-Además de la API de lectura, cuando alguien deja sus datos en el evaluador (`/api/leads`) o se registra (`/api/auth/register`), `lib/zoho.ts` la busca en Zoho (primero en Personas, luego en Leads), después de responder al alumno.
+Además de la API de lectura, cuando alguien deja sus datos en el evaluador (`/api/leads`), se registra (`/api/auth/register`) o cambia sus datos de contacto en el perfil (`/api/profile`; guardar el resultado o la orientación no cuenta), `lib/zoho.ts` la busca en Zoho (primero en Personas, luego en Leads), después de responder al alumno.
 
 El email no basta para identificar: un padre puede usar el mismo para varios hijos, y una persona puede venir con un email nuevo. Por eso se busca en cascada:
 

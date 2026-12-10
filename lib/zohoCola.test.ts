@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { usarBaseDePrueba, query } from "./pg";
 import { usarFetchDePrueba } from "./zoho";
-import { sincronizarConZohoSinFallar, procesarPendientes, MAX_INTENTOS } from "./zohoCola";
+import { sincronizarConZohoSinFallar, procesarPendientes, MAX_INTENTOS, datosDeUsuario, cambioDeContacto } from "./zohoCola";
 import { purgarDatosPersonales } from "./retencion";
 
 usarBaseDePrueba();
@@ -80,6 +80,15 @@ const yaToca = () => query(`update zoho_pendientes set proximo = now() - interva
   const purga = await purgarDatosPersonales(30);
   assert.equal(purga.zoho, 2);
   assert.equal((await filas()).length, 0);
+
+  // Perfil: solo cuentan los cambios en datos que van a Zoho.
+  const usuario = { email: "u@test.com", name: "Ana", phone: "600", profile: { lastName: "Gil", country: "Italia", birthDate: "1999-01-01", sexo: "mujer", objective: "B2" } };
+  assert.deepEqual(datosDeUsuario(usuario), {
+    email: "u@test.com", nombre: "Ana", apellidos: "Gil", telefono: "600", fecha_nacimiento: "1999-01-01", sexo: "mujer", pais: "Italia", nacionalidad: null,
+  });
+  assert.equal(cambioDeContacto(usuario, { ...usuario, profile: { ...usuario.profile, objective: "C1", orientacion: {} } }), false, "orientación u objetivo: no");
+  assert.equal(cambioDeContacto(usuario, { ...usuario, phone: "611" }), true, "teléfono: sí");
+  assert.equal(cambioDeContacto(usuario, { ...usuario, profile: { ...usuario.profile, country: "Francia" } }), true, "país: sí");
 
   console.log("zohoCola: reintentos OK");
 })().catch((e) => {

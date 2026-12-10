@@ -1,6 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { updateUser, registrarEvaluacion } from "@/lib/db";
 import { currentUser, publicUser } from "@/lib/auth";
+import { sincronizarConZohoSinFallar, datosDeUsuario, cambioDeContacto } from "@/lib/zohoCola";
 
 export const runtime = "nodejs";
 
@@ -35,5 +36,7 @@ export async function POST(req: Request) {
   if (typeof b.lang === "string") patch.lang = b.lang;
 
   const up = await updateUser(u.id, patch);
+  // Si ha cambiado su nombre, teléfono, país, nacionalidad, sexo o fecha de nacimiento, se actualiza Zoho (lib/zoho.ts).
+  if (up && cambioDeContacto(u, up)) after(() => sincronizarConZohoSinFallar(datosDeUsuario(up)));
   return NextResponse.json({ user: up ? publicUser(up) : null });
 }

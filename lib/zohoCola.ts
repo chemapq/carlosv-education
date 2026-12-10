@@ -13,6 +13,30 @@
 
 import { query } from "./pg";
 import { sincronizarConZoho, zohoActivo, ErrorZoho, type DatosEvaluador } from "./zoho";
+import { SEXOS } from "./paises";
+
+type UsuarioContacto = { email: string; name?: string | null; phone?: string | null; profile?: Record<string, unknown> | null };
+const texto = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+/** Datos de contacto de un usuario con cuenta, tal como los guarda el registro (profile.lastName, country…). */
+export function datosDeUsuario(u: UsuarioContacto): DatosEvaluador {
+  const p = u.profile ?? {};
+  const fecha = texto(p.birthDate);
+  return {
+    email: u.email,
+    nombre: texto(u.name),
+    apellidos: texto(p.lastName),
+    telefono: texto(u.phone),
+    fecha_nacimiento: fecha && /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha : null,
+    sexo: SEXOS.find((s) => s === p.sexo) ?? null,
+    pais: texto(p.country),
+    nacionalidad: texto(p.originCountry),
+  };
+}
+
+/** ¿Ha cambiado algún dato que va a Zoho? (guardar el resultado del test u otras cosas del perfil no cuenta). */
+export const cambioDeContacto = (antes: UsuarioContacto, despues: UsuarioContacto) =>
+  JSON.stringify(datosDeUsuario(antes)) !== JSON.stringify(datosDeUsuario(despues));
 
 const ESPERAS_MIN = [1, 5, 15, 30, 60]; // después, cada 60 minutos
 export const MAX_INTENTOS = 24;
