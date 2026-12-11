@@ -24,8 +24,10 @@ export async function purgarDatosPersonales(dias = retencionDias()) {
     [limite]
   );
   const soporte = await query(`update soporte set email = null where email is not null and created_at < now() - $1::interval returning id`, [limite]);
+  // Envíos a Zoho que no llegaron a salir (lib/zohoCola.ts): llevan datos personales.
+  const zoho = await query(`delete from zoho_pendientes where created_at < now() - $1::interval returning id`, [limite]);
   const audios = await purgarAudios();
-  return { leads: leads.length, evaluaciones: evaluaciones.length, intentos: intentos.length, pagos: pagos.length, soporte: soporte.length, audios };
+  return { leads: leads.length, evaluaciones: evaluaciones.length, intentos: intentos.length, pagos: pagos.length, soporte: soporte.length, zoho: zoho.length, audios };
 }
 
 let programada = false;

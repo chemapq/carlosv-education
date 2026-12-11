@@ -15,7 +15,8 @@ type Datos = {
   programa: Record<string, string | boolean | null> & { id: string; codigo: string; nombre: string; estado: string };
   requisitos: { id: number; nombre: string; descripcion: string | null; obligatorio: boolean; fecha_limite: string | null }[];
   plazos: { id: number; concepto: string; importe: string; vence: string | null }[];
-  personas: { id: string; rol: string; nombre: string; email: string | null; menor: boolean; participante_id: string | null; activo: boolean; ultimo_acceso: string | null; con_cuenta: boolean }[];
+  personas: { id: string; rol: string; nombre: string; email: string | null; menor: boolean; participante_id: string | null; activo: boolean; ultimo_acceso: string | null; con_cuenta: boolean; id_zoho?: string | null }[];
+  zoho?: { activo: boolean; pendientes?: number; fallidos?: number; ultimo_error?: string | null };
   estado: Estado[];
   documentos: { id: string; participante_id: string; requisito_id: number; estado: string; nota: string | null; nombre_original: string; created_at: string }[];
   salud: { id: string; nombre: string; alergias: string | null; medicacion: string | null; dieta: string | null }[];
@@ -106,6 +107,13 @@ export default function AdminProgramaPage({ params }: { params: Promise<{ id: st
         </div>
 
         <DatosPrograma p={p} id={id} recargar={cargar} />
+        {d.zoho?.activo && (
+          <p className="mt-2 text-xs text-ink-soft">
+            Zoho: {p.zoho_presupuesto ? `presupuesto nº ${p.zoho_presupuesto} vinculado` : p.id_zoho ? "comprobando el presupuesto…" : "sin presupuesto vinculado (no se envía nada)"}
+            {d.zoho.pendientes ? ` · ${d.zoho.pendientes} envíos pendientes` : ""}
+            {d.zoho.fallidos ? <span className="text-red-700"> · {d.zoho.fallidos} envíos fallidos: {d.zoho.ultimo_error}</span> : null}
+          </p>
+        )}
 
         <Bloque titulo="Participantes y estado">
           <div className="overflow-x-auto">
@@ -301,8 +309,8 @@ function DatosPrograma({ p, id, recargar }: { p: Datos["programa"]; id: string; 
             ))}
           </select>
         </label>
-        <label className="flex items-center gap-2">
-          ID de Zoho
+        <label className="flex items-center gap-2" title="ID del presupuesto de grupo en Zoho (el número largo del registro o su «ID presupuesto»)">
+          Presupuesto de Zoho
           <input value={f.id_zoho} onChange={(e) => setF({ ...f, id_zoho: e.target.value })} className="w-40 rounded-lg border border-[var(--color-line)] bg-white p-1" />
         </label>
         <button
@@ -362,7 +370,7 @@ function Personas({ d, accion }: { d: Datos; accion: (c: Record<string, unknown>
         {activas.map((x) => (
           <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
             <span>
-              <b>{x.nombre}</b> <span className="text-xs text-ink-soft">· {x.rol}{x.email ? ` · ${x.email}` : ""}{x.con_cuenta ? " · con cuenta" : x.ultimo_acceso ? ` · último acceso ${dia(x.ultimo_acceso)}` : " · sin entrar"}</span>
+              <b>{x.nombre}</b> <span className="text-xs text-ink-soft">· {x.rol}{x.email ? ` · ${x.email}` : ""}{x.con_cuenta ? " · con cuenta" : x.ultimo_acceso ? ` · último acceso ${dia(x.ultimo_acceso)}` : " · sin entrar"}{x.id_zoho ? " · en Zoho" : ""}</span>
             </span>
             <span className="flex gap-2">
               <button className="text-xs underline" onClick={() => accion({ accion: "enlace", persona: x.id })}>Nuevo enlace</button>

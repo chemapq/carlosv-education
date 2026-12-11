@@ -6,6 +6,7 @@ import {
   renovarClave, requisitosDe, revisarDocumento, saludDelGrupo, type Rol,
 } from "@/lib/grupos/datos";
 import { altaStaff } from "@/lib/grupos/cuentas";
+import { estadoZohoPrograma } from "@/lib/grupos/zoho";
 import { borrarFicherosDe } from "@/lib/grupos/ficheros";
 import { query } from "@/lib/pg";
 
@@ -38,6 +39,7 @@ export async function GET(req: Request, { params }: Ctx) {
     salud: await saludDelGrupo(id),
     agenda: await agendaDe(id, false),
     avisos: await avisosDe(id),
+    zoho: await estadoZohoPrograma(id),
   });
 }
 

@@ -26,6 +26,8 @@ npm test       # capa de datos y API v1 contra Postgres en memoria
 | `AUDIO_DIR`, `AUDIO_RETENCION_DIAS` | Grabaciones de la fase 2 (por defecto `/datos/audios`, 7 días) | No |
 | `ELEVENLABS_API_KEY` | Voz de Cristina (cuenta de ElevenLabs de Awakelab); sin ella, la voz del navegador | No |
 | `VOZ_DIR` | Caché de los MP3 de Cristina (por defecto `/datos/voz`) | No |
+| `ZOHO_CRM_CLIENT_ID`, `ZOHO_CRM_CLIENT_SECRET`, `ZOHO_CRM_REFRESH_TOKEN` | Escribir en el Zoho CRM de Carlos V desde el evaluador (`lib/zoho.ts`). Sin ellas no se escribe nada. El refresh token se genera con `node scripts/zoho-refresh-token.mjs` | Para sincronizar |
+| `ZOHO_CRM_ACCOUNTS_URL`, `ZOHO_CRM_API_URL`, `ZOHO_CRM_VERSION` | Región y versión (por defecto `https://accounts.zoho.eu`, `https://www.zohoapis.eu`, `v8`) | No |
 
 ## Voz de Cristina (y de Fer)
 
@@ -39,7 +41,7 @@ Lo que la web lee en voz alta (test de nivel, `/evaluacion` y Orientación, en l
 
 ## Zoho (`/api/v1`, contrato en `/api/v1/openapi.json`)
 
-Arquitectura acordada por Leo con Paco (técnico de Zoho de Carlos V) el 1/10/2026: **Zoho consulta nuestra API a demanda; la app no escribe en Zoho.**
+Arquitectura acordada por Leo con Paco (técnico de Zoho de Carlos V) el 1/10/2026: Zoho consulta nuestra API a demanda. Zoho nunca llegó a implementar esa importación; desde el 9/12/2026 **la app también escribe en Zoho** (ver «Escritura en Zoho desde el evaluador»).
 
 - `GET /api/v1/alumnos?desde=` — alumnos (con cuenta o solo lead) nuevos o con cambios, con su último nivel.
 - `GET /api/v1/alumnos/{email}` — ficha con todo el histórico de niveles.
@@ -47,6 +49,48 @@ Arquitectura acordada por Leo con Paco (técnico de Zoho de Carlos V) el 1/10/20
 - `PUT /api/v1/alumnos/{email}/canal` — Zoho marca B2B (viene con un grupo, `ID_presupuesto_grupo`): la web deja de ofrecerle cursos y pago (`/recomendacion` y `checkout-curso`).
 
 Autenticación: `Authorization: Bearer <ZOHO_API_KEY>`. Las fotos del proctoring nunca salen por la API.
+
+### Escritura en Zoho desde el evaluador (9/12/2026)
+
+Además de la API de lectura, cuando alguien deja sus datos en el evaluador (`/api/leads`), se registra (`/api/auth/register`) o cambia sus datos de contacto en el perfil (`/api/profile`; guardar el resultado o la orientación no cuenta), `lib/zoho.ts` la busca en Zoho (primero en Personas, luego en Leads), después de responder al alumno.
+
+El email no basta para identificar: un padre puede usar el mismo para varios hijos, y una persona puede venir con un email nuevo. Por eso se busca en cascada:
+
+| Paso | Búsqueda | Confirmación | Qué se hace |
+| --- | --- | --- | --- |
+| 1 | Email (Zoho busca en todos los campos de email, también `Email_personal`) | Mismo nombre de pila y primer apellido (sin tildes ni mayúsculas) y fecha de nacimiento que no se contradiga | **Es la persona**: se actualiza su ficha |
+| 1 | Igual, pero encajan varias fichas | — | **Duda** |
+| 2 | Teléfono | Nombre o fecha de nacimiento, sin contradecirse | **Duda** |
+| 3 | Fecha de nacimiento | Nombre de pila y primer apellido | **Duda** |
+| — | Nada encaja | — | Lead nuevo |
+
+- **Duda** (opción B): no se toca ninguna ficha. Se crea un lead nuevo con la etiqueta **«Posible duplicado»** y en `Description` las fichas con las que coincide, para que un comercial lo revise y las fusione.
+- **Personas**: si tiene `ID_presupuesto_grupo` relleno **y** `Canal` distinto de B2C (o vacío), viene con un grupo y aquí queda como B2B (sin cursos ni pago). Si no, queda como B2C y se le puede enviar información comercial. Si es solo una posible coincidencia con una Persona de grupo, también queda como B2B, por prudencia.
+
+Campos que se escriben (Personas = `Contacts`; nombres leídos del CRM de Carlos V el 9/12/2026):
+
+| Dato del evaluador | Personas | Leads |
+| --- | --- | --- |
+| Nombre, apellidos, email, teléfono | `First_Name`, `Last_Name`, `Email`, `Phone` | igual |
+| Fecha de nacimiento | `Date_of_Birth` | `Fecha_de_nacimiento` |
+| Sexo (mujer / hombre / no_indica) | `Sexo` (Femenino / Masculino / Prefiero no decir) | igual |
+| País de residencia, nacionalidad | `Pais_actual`, `Nacionalidad` | igual |
+| `utm_campaign` | `Nombre_de_Campa_a` | igual |
+| Origen (solo al crear el lead) | — | `Lead_Source` = «App Carlos V Education» |
+
+Solo se envían campos con valor (nunca se borra lo que ya hay en Zoho), y en los desplegables solo valores que Zoho ya tiene (unos 40 países se escriben distinto y se omiten). No se escriben el nivel del test ni `Acepta_recibir_info_comercial`: ese consentimiento solo lo da la persona. Si Zoho falla, el alumno no lo nota.
+
+**Reintentos** (`lib/zohoCola.ts`). Si Zoho no responde (red, caída, límite de peticiones, token), el envío se guarda en la tabla `zoho_pendientes` y se reintenta cada minuto con esperas crecientes: 1, 5, 15 y 30 minutos, y luego cada hora, hasta 24 intentos (~1 día). Si llegan datos nuevos de la misma persona mientras hay algo pendiente, se suman al pendiente (mandan los nuevos), para que un reintento antiguo nunca pise datos recientes. Un dato que Zoho rechaza (HTTP 400) no se reintenta. Lo que no sale queda con `estado = 'fallido'` y en el log como `[zoho] envío abandonado: revisar a mano`. Al enviarse, la fila se borra; la purga diaria (`RETENCION_DIAS`) borra lo que quede.
+
+```sql
+select email, estado, intentos, ultimo_error, proximo from zoho_pendientes order by id;
+```
+
+**Entornos.** QA usa el **sandbox** de Zoho de Carlos V: `ZOHO_CRM_API_URL=https://sandbox.zohoapis.eu` y un refresh token con acceso al sandbox (el mismo Self Client que producción). Producción usa `https://www.zohoapis.eu`. En el servidor van en `../.env`, junto al resto de secretos (`compose.yaml`).
+
+**Gestor de grupos.** Escribe en Zoho programas (presupuestos), participantes, familias, bajas y cobros con el mismo cliente: ver [docs/GESTOR_GRUPOS.md](docs/GESTOR_GRUPOS.md#escritura-en-zoho-10122026).
+
+Pendiente de decidir: [preguntas para Carlos V](docs/ZOHO_PREGUNTAS_CARLOS_V.md) y [ajustes en la app para Santiago](docs/ZOHO_PARA_SANTIAGO.md) (países e identificación por email).
 
 ## Informe del 23/10 (Carlos V)
 

@@ -8,6 +8,7 @@
 // ============================================================
 
 import { query } from "./pg";
+import { avisarZoho } from "./grupos/zoho";
 
 export const paypalConfigurado = () => !!(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET);
 const base = () => (process.env.PAYPAL_ENV === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com");
@@ -93,6 +94,7 @@ export async function capturar(id: string): Promise<"pagado" | "error"> {
     return "error";
   }
   await query(`update pagos set estado = 'pagado', captura_id = $2, pagado_at = now(), updated_at = now() where id = $1`, [id, c.id]);
+  if (pago.producto === "grupo_plazo") await avisarZoho("pago", id); // → Cobros en Zoho (lib/grupos/zoho.ts)
   return "pagado";
 }
 
