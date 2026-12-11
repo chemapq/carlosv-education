@@ -65,12 +65,13 @@ El email no basta para identificar: un padre puede usar el mismo para varios hij
 
 | Paso | Búsqueda | Confirmación | Qué se hace |
 | --- | --- | --- | --- |
-| 1 | Email (Zoho busca en todos los campos de email, también `Email_personal`) | Mismo nombre de pila y primer apellido (sin tildes ni mayúsculas) y fecha de nacimiento que no se contradiga | **Es la persona**: se actualiza su ficha |
+| 1 | Email (Zoho busca en todos los campos de email, también `Email_personal`) | Mismo nombre de pila y primer apellido (sin tildes ni mayúsculas) y fecha de nacimiento que no se contradiga | **Es la persona**: se completa su ficha (solo los campos vacíos) |
 | 1 | Igual, pero encajan varias fichas | — | **Duda** |
 | 2 | Teléfono | Nombre o fecha de nacimiento, sin contradecirse | **Duda** |
 | 3 | Fecha de nacimiento | Nombre de pila y primer apellido | **Duda** |
 | — | Nada encaja | — | Lead nuevo |
 
+- **Es la persona**: solo se rellenan los campos que la ficha tiene vacíos; un dato que ya existe (teléfono, fecha, país…) no se cambia nunca desde la web, porque el email y el nombre no prueban quién es (11/12/2026, petición de Santiago). Corregir un dato que ya está en Zoho lo hace el comercial. Vale también para los cambios del perfil.
 - **Duda** (opción B): no se toca ninguna ficha. Se crea un lead nuevo con la etiqueta **«Posible duplicado»** y en `Description` las fichas con las que coincide, para que un comercial lo revise y las fusione.
 - **Personas**: si tiene `ID_presupuesto_grupo` relleno **y** `Canal` distinto de B2C (o vacío), viene con un grupo y aquí queda como B2B (sin cursos ni pago). Si no, queda como B2C y se le puede enviar información comercial. Si es solo una posible coincidencia con una Persona de grupo, también queda como B2B, por prudencia.
 

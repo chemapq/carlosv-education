@@ -7,7 +7,9 @@
 // inscribe a sus hijos) y una persona puede venir con un email nuevo. Por eso se busca en cascada,
 // primero en Personas (Contacts) y luego en Leads:
 //   1. Email (todos los campos de email) + nombre y primer apellido + fecha de nacimiento compatible
-//      → es la misma persona: se actualiza su ficha.
+//      → es la misma persona: se completa su ficha. Solo se rellenan los campos que estén vacíos; lo que
+//      ya tiene no se cambia nunca (petición de Santiago, 11/12/2026): quien sepa el email y el nombre de
+//      otra persona no puede cambiarle el teléfono ni la fecha. Corregir un dato que ya existe es cosa del comercial.
 //   2. Teléfono + (nombre o fecha de nacimiento)               → posible: no se toca su ficha.
 //   3. Nombre y primer apellido + fecha de nacimiento exactas    → posible: no se toca su ficha.
 //   Varias fichas encajan en el paso 1                           → posible: no se toca ninguna.
@@ -282,7 +284,8 @@ type Encontrado = { modulo: Modulo; registro: Registro; por: Coincidencia["por"]
  * o las posibles coincidencias si hay duda (entonces no se toca ninguna).
  */
 async function identificar(c: Config, d: DatosEvaluador): Promise<{ segura: Encontrado | null; posibles: Encontrado[] }> {
-  const campos = (m: Modulo) => ["Email", "First_Name", "Last_Name", "Phone", m.fecha, ...m.extra];
+  // Además de lo que sirve para identificar, lo que se podría completar (para saber qué está vacío).
+  const campos = (m: Modulo) => ["Email", "First_Name", "Last_Name", "Phone", m.fecha, "Sexo", "Pais_actual", "Nacionalidad", "Nombre_de_Campa_a", ...m.extra];
 
   // 1. Email (un padre puede usar el mismo para varios hijos: se confirma con nombre y fecha).
   for (const m of MODULOS) {
@@ -312,6 +315,10 @@ async function identificar(c: Config, d: DatosEvaluador): Promise<{ segura: Enco
   return { segura: null, posibles };
 }
 
+/** De los campos a enviar, solo los que la ficha tiene vacíos: nunca se cambia un dato que ya existe. */
+export const soloVacios = (campos: Record<string, unknown>, registro: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(campos).filter(([k]) => vacio(registro[k])));
+
 const sinEmail = ({ Email: _e, ...resto }: Record<string, unknown>) => (void _e, resto); // el email es la clave de búsqueda: no se toca
 export const ETIQUETA_REVISION = "Posible duplicado";
 const POR: Record<Coincidencia["por"], string> = { email: "mismo email", telefono: "mismo teléfono", nombre_y_fecha: "mismo nombre y fecha de nacimiento" };
@@ -331,10 +338,10 @@ export async function sincronizarConZoho(d: DatosEvaluador): Promise<ResultadoZo
 
   const { segura, posibles } = await identificar(c, datos);
 
-  // Es la misma persona: se actualiza su ficha.
+  // Es la misma persona: se completa su ficha (solo los campos vacíos; ver arriba).
   if (segura) {
     const { modulo, registro } = segura;
-    const base = camposZoho(datos, modulo.nombre === "Personas" ? "personas" : "leads");
+    const base = soloVacios(camposZoho(datos, modulo.nombre === "Personas" ? "personas" : "leads"), registro);
     // Enlace del grupo en un lead que ya existe: Canal B2B solo si no tenía.
     if (d.grupo && modulo.nombre === "Leads" && vacio(registro[CAMPO_CANAL])) base[CAMPO_CANAL] = "B2B";
     const cambios = sinEmail(await soloValoresValidos(c, modulo.api, base));

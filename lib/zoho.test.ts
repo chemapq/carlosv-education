@@ -87,7 +87,7 @@ const escrituras = () => llamadas.filter((l) => l.method !== "GET" && !l.url.inc
   personas.push({ id: "P1", Email: "grupo@test.com", First_Name: "Gema", Last_Name: "Ruiz", Date_of_Birth: "2005-01-01", ID_presupuesto_grupo: 9, Canal: "B2B" });
   let r = await sincronizarConZoho({ email: "Grupo@Test.com", nombre: "Gema", apellidos: "Ruiz", fecha_nacimiento: "2005-01-01", pais: "Italia", nacionalidad: "Chequia" });
   assert.deepEqual(r, { accion: "persona_grupo", id: "P1", id_presupuesto_grupo: "9" });
-  assert.deepEqual(escrituras(), [{ id: "P1", First_Name: "Gema", Last_Name: "Ruiz", Date_of_Birth: "2005-01-01", Pais_actual: "Italia" }], "Chequia no está en el desplegable");
+  assert.deepEqual(escrituras(), [{ id: "P1", Pais_actual: "Italia" }], "solo lo vacío; Chequia no está en el desplegable");
   assert.equal(await esComercial("grupo@test.com"), false);
 
   // Persona sin grupo, ficha antigua sin fecha: basta el nombre → se actualiza y queda B2C.
@@ -104,6 +104,24 @@ const escrituras = () => llamadas.filter((l) => l.method !== "GET" && !l.url.inc
   assert.deepEqual(r, { accion: "lead_actualizado", id: "L1" });
   assert.equal(leads[0].Fecha_de_nacimiento, "2000-01-01");
   assert.equal(leads[0].Email, "trabajo@test.com", "no se cambia su email principal");
+
+  // Coincidencia segura: solo se rellenan los campos vacíos; lo que ya tiene la ficha no se cambia (petición de Santiago).
+  reset();
+  personas.push({ id: "P5", Email: "marco@test.com", First_Name: "Marco", Last_Name: "Rossi", Phone: "+39 111", Date_of_Birth: "2007-05-05", Pais_actual: "Italia", ID_presupuesto_grupo: 990001, Canal: "B2B" });
+  r = await sincronizarConZoho({ email: "marco@test.com", nombre: "Marco", apellidos: "Rossi", telefono: "+39 999", fecha_nacimiento: "2007-05-05", pais: "Francia", sexo: "hombre", nacionalidad: "Italia" });
+  assert.equal(r.accion, "persona_grupo");
+  assert.deepEqual(escrituras(), [{ id: "P5", Sexo: "Masculino", Nacionalidad: "Italia" }], "ni el teléfono ni el país se cambian");
+  assert.equal(personas[0].Phone, "+39 111");
+  assert.equal(personas[0].Pais_actual, "Italia");
+  // Sin nada vacío que rellenar, no se escribe nada.
+  llamadas = [];
+  await sincronizarConZoho({ email: "marco@test.com", nombre: "Marco", apellidos: "Rossi", telefono: "+39 999", pais: "Francia", sexo: "hombre" });
+  assert.equal(escrituras().length, 0);
+  // Ficha sin fecha: la fecha que da se apunta (luego ya no se puede cambiar desde la web).
+  reset();
+  leads.push({ id: "L10", Email: "sinfecha@test.com", First_Name: "Ada", Last_Name: "Ruiz", Phone: "600" });
+  await sincronizarConZoho({ email: "sinfecha@test.com", nombre: "Ada", apellidos: "Ruiz", fecha_nacimiento: "2001-01-01", telefono: "700" });
+  assert.deepEqual(escrituras(), [{ id: "L10", Fecha_de_nacimiento: "2001-01-01" }]);
 
   // ---- 2. Email de la familia: el padre usa el mismo correo para sus hijos ----
   reset();

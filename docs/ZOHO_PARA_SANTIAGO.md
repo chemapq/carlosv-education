@@ -7,7 +7,7 @@
 Hasta ahora Zoho solo leía `/api/v1`. Ahora, además, la app **escribe en el Zoho CRM de Carlos V** cuando alguien deja sus datos en el evaluador o se registra (`lib/zoho.ts`, cola de reintentos en `lib/zohoCola.ts`):
 
 - Busca a la persona en Personas (`Contacts`) y luego en Leads, por email + nombre + fecha de nacimiento, y si no aparece, por teléfono o por nombre + fecha. Lo explica el README, en «Escritura en Zoho desde el evaluador».
-- Si es la misma persona, actualiza su ficha. Si hay duda, crea un lead con la etiqueta «Posible duplicado». Si no está, crea un lead.
+- Si es la misma persona, completa su ficha: solo rellena los campos vacíos y nunca cambia un dato que ya tenga (tu comentario de la PR, 11/12/2026). Si hay duda, crea un lead con la etiqueta «Posible duplicado». Si no está, crea un lead.
 - Si es una Persona con `ID_presupuesto_grupo` y `Canal` distinto de B2C, la marca aquí como B2B (`crm_canal`).
 
 Está probado contra el sandbox de Zoho. Al hacerlo han salido dos problemas que conviene resolver **en la app**, no en Zoho.
