@@ -5,6 +5,8 @@ import { registrarEvaluacion, idZohoValido, MOTIVOS_GRUPO } from "@/lib/db";
 import { esMenor } from "@/lib/edad";
 import { SEXOS } from "@/lib/paises";
 import { sincronizarConZohoSinFallar } from "@/lib/zohoCola";
+import { grupoActivo, programaPorEnlace } from "@/lib/grupos/datos";
+import { marcarCanal } from "@/lib/api-v1";
 
 export const runtime = "nodejs";
 
@@ -31,6 +33,7 @@ type Lead = {
   arrivalPlanned?: boolean; // «¿Tienes prevista tu llegada a España?» (informe 23/10)
   arrivalDate?: string; // fecha estimada, AAAA-MM-DD
   utm?: Record<string, string>; // origen (QR del aula, campaña)
+  grupo?: string; // código del programa del enlace del grupo (/test-adaptativo?grupo=<codigo>)
 };
 const MAX_DETALLE = 16000;
 
@@ -78,10 +81,13 @@ export async function POST(req: Request) {
 
   const email = txt(lead.email)?.toLowerCase() ?? null;
   const stage = lead.stage === "result" ? "result" : "start";
+  // Enlace del grupo: el código se comprueba aquí (programa abierto o cerrado del gestor). Si vale, viene con ese grupo.
+  const grupo = grupoActivo() && lead.grupo ? await programaPorEnlace(lead.grupo).catch(() => null) : null;
+  if (grupo) lead.fromAgency = true;
   try {
     await query(
-      `insert into leads (name, last_name, email, phone, country, birth_date, level, "grammarPercent", pronunciation, goals, lang, stage, from_agency, group_reason, arrival_planned, arrival_date, utm, origin_country, sexo)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15, $16, $17::jsonb, $18, $19)`,
+      `insert into leads (name, last_name, email, phone, country, birth_date, level, "grammarPercent", pronunciation, goals, lang, stage, from_agency, group_reason, arrival_planned, arrival_date, utm, origin_country, sexo, grupo)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15, $16, $17::jsonb, $18, $19, $20)`,
       [
         txt(lead.name),
         txt(lead.lastName),
@@ -102,6 +108,7 @@ export async function POST(req: Request) {
         utmDe(lead.utm),
         txt(lead.originCountry, 80),
         SEXOS.find((s) => s === lead.sex) ?? null,
+        grupo?.codigo ?? null,
       ]
     );
     // Con sesión el resultado lo registra /api/profile (verificado); aquí solo el test anónimo.
@@ -114,6 +121,8 @@ export async function POST(req: Request) {
         detalle: (lead.tipo === "final" || lead.tipo === "adaptativo") && detalle ? detalle : { gramatica: num(lead.grammarPercent), pronunciacion: num(lead.pronunciation) },
       });
     }
+    // Enlace del grupo: en la web queda como B2B (sin cursos ni pago), con Zoho o sin él.
+    if (grupo && email) await marcarCanal(email, "B2B", grupo.presupuesto);
     // Zoho: busca en Personas y Leads y crea o actualiza su ficha, sin retrasar la respuesta (lib/zoho.ts).
     if (email) {
       const utm = (lead.utm && typeof lead.utm === "object" ? lead.utm : {}) as Record<string, unknown>;
@@ -128,6 +137,7 @@ export async function POST(req: Request) {
           pais: txt(lead.country, 80),
           nacionalidad: txt(lead.originCountry, 80),
           campana: txt(utm.utm_campaign, 80),
+          grupo: grupo ? { codigo: grupo.codigo, nombre: grupo.nombre, colegio: grupo.colegio, presupuesto: grupo.presupuesto } : null,
         })
       );
     }

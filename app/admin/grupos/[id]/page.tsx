@@ -6,6 +6,7 @@ import Link from "next/link";
 import { SiteHeader } from "@/components/SiteHeader";
 import { useAuth } from "@/lib/useAuth";
 import { Enlaces } from "@/components/grupos/Enlaces";
+import { useDelNavegador } from "@/lib/navegador";
 
 type Estado = {
   id: string; nombre: string; email: string | null; menor: boolean; semaforo: "verde" | "ambar" | "rojo"; pendientes: string[];
@@ -101,8 +102,19 @@ export default function AdminProgramaPage({ params }: { params: Promise<{ id: st
           <button className="ml-2 text-xs underline" onClick={async () => (!p.clave_alta || confirm("La clave actual dejará de valer. ¿Generar otra?")) && (await accion({ accion: "clave_alta" }))}>
             {p.clave_alta ? "Generar otra" : "Generar"}
           </button>
+          {p.clave_alta && <EnlaceCopiable texto="Enlace de inscripción (con la clave ya puesta)" ruta={`/grupos/registro?clave=${encodeURIComponent(String(p.clave_alta))}`} />}
           <p className="mt-1 text-xs text-ink-soft">
             Se registran en <code>/grupos/registro</code> con esta clave mientras el programa no esté en borrador y las altas sigan abiertas. Profesores y directivos no se registran: se dan de alta abajo, en «Personas».
+          </p>
+        </div>
+
+        <div className="mt-4 rounded-xl border border-[var(--color-line)] p-4 text-sm">
+          <b>Enlace del test de nivel</b> para este grupo:
+          <EnlaceCopiable texto="" ruta={`/test-adaptativo?grupo=${p.codigo}`} />
+          <p className="mt-1 text-xs text-ink-soft">
+            Quien haga el test con este enlace no tiene que decir si viene con un grupo: el lead llega a Zoho con Canal B2B y
+            este grupo{p.zoho_presupuesto ? ` (presupuesto nº ${p.zoho_presupuesto})` : ""} en la descripción, y la web no le ofrece
+            cursos ni pago. Solo funciona con el programa abierto o cerrado (no en borrador ni archivado).
           </p>
         </div>
 
@@ -487,5 +499,24 @@ function Lista({ titulo, items, borrar, campos, anadir }: { titulo: string; item
         </button>
       </div>
     </Bloque>
+  );
+}
+
+/** Enlace completo (con el dominio de esta web) y botón para copiarlo. */
+function EnlaceCopiable({ texto, ruta }: { texto: string; ruta: string }) {
+  const [copiado, setCopiado] = useState(false);
+  const url = useDelNavegador(() => window.location.origin, "") + ruta;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      {texto && <span className="text-ink-soft">{texto}:</span>}
+      <code className="break-all rounded bg-[var(--color-bone)] px-2 py-0.5">{url}</code>
+      <button
+        type="button"
+        className="text-xs underline"
+        onClick={() => void navigator.clipboard.writeText(url).then(() => setCopiado(true), () => {})}
+      >
+        {copiado ? "Copiado" : "Copiar"}
+      </button>
+    </div>
   );
 }

@@ -105,6 +105,16 @@ export async function programaPublico(codigo: string) {
   return { codigo: p.codigo, nombre: p.nombre, colegio: p.colegio, destino: p.destino, fecha_inicio: p.fecha_inicio, fecha_fin: p.fecha_fin, descripcion: p.descripcion, recomendaciones: p.recomendaciones };
 }
 
+/** Grupo del enlace del test de nivel (/test-adaptativo?grupo=<codigo>): programa abierto o cerrado, nunca borrador ni archivado. */
+export type GrupoDeEnlace = { codigo: string; nombre: string; colegio: string; presupuesto: string | null };
+export async function programaPorEnlace(codigo: unknown): Promise<GrupoDeEnlace | null> {
+  if (typeof codigo !== "string" || !/^[a-z0-9-]{3,60}$/.test(codigo)) return null;
+  await asegurarEsquema();
+  const [r] = await query(`select codigo, nombre, colegio, zoho_presupuesto from g_programas where codigo = $1 and estado in ('abierto', 'cerrado')`, [codigo]);
+  if (!r) return null;
+  return { codigo: r.codigo, nombre: r.nombre, colegio: r.colegio, presupuesto: r.zoho_presupuesto != null ? String(r.zoho_presupuesto) : null };
+}
+
 export async function actualizarPrograma(id: string, d: Record<string, unknown>) {
   await asegurarEsquema();
   const sets: string[] = [];

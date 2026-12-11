@@ -14,6 +14,7 @@ const Alumno = {
     perfil: { type: ["string", "null"], enum: ["estudiante", "profesional", "universitario", "senior", "erasmus", null], description: "Perfil elegido en la entrevista de Orientación" },
     viene_con_grupo: { type: ["boolean", "null"], description: "Lo que respondió en el alta a «¿vienes con un grupo o agencia?»" },
     motivo_grupo: { type: ["string", "null"], enum: ["summer", "school", "uni", "erasmus", "other", null], description: "Si viene con grupo o agencia: Summer Camp, Viaje escolar, Universidad, Erasmus Plus u Otro" },
+    grupo_enlace: { type: ["string", "null"], description: "Código del programa del gestor de grupos si hizo el test con el enlace de su grupo (/test-adaptativo?grupo=<código>). Desde el 11/12/2026" },
     nacionalidad: { type: ["string", "null"], description: "Nacionalidad: nombre del país en español, de un desplegable desde el 12/11 (el campo pais es el de residencia)" },
     sexo: { type: ["string", "null"], enum: ["mujer", "hombre", "no_indica", null], description: "Sexo (desde el 12/11)" },
     pais_origen: { type: ["string", "null"], deprecated: true, description: "Obsoleto: mismo valor que nacionalidad. Usa nacionalidad." },

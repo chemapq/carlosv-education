@@ -8,6 +8,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/useAuth";
 import { tg, type ClaveGrupo } from "@/lib/grupos/textos";
+import { useDelNavegador } from "@/lib/navegador";
 
 const campo = "w-full rounded-xl border border-[var(--color-line)] bg-white px-3 py-2.5 outline-none focus:border-brand";
 
@@ -22,6 +23,13 @@ export default function RegistroGrupoPage() {
   const [h, setH] = useState({ nombre: "", nacimiento: "", email: "", password: "" });
   const [err, setErr] = useState("");
   const [enviando, setEnviando] = useState(false);
+  // Enlace de inscripción del programa (/grupos/registro?clave=ABCD-2345): la clave ya viene escrita.
+  const claveEnlace = useDelNavegador(() => (new URLSearchParams(window.location.search).get("clave") ?? "").slice(0, 20), "");
+  const [claveAplicada, setClaveAplicada] = useState("");
+  if (claveEnlace && claveEnlace !== claveAplicada) {
+    setClaveAplicada(claveEnlace);
+    setF((x) => ({ ...x, clave: claveEnlace }));
+  }
 
   if (loading) return <SiteHeader />;
 

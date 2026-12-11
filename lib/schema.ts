@@ -112,6 +112,8 @@ create index if not exists evaluaciones_zoho_idx on evaluaciones (id_zoho);
 alter table adaptive_runs add column if not exists id_zoho text;
 alter table leads add column if not exists from_agency boolean;
 alter table leads add column if not exists group_reason text;
+-- Enlace del grupo (11/12/2026): /test-adaptativo?grupo=<codigo del programa del gestor de grupos>.
+alter table leads add column if not exists grupo text;
 
 -- Pagos (PayPal, 21/10). Referencia del alumno: ID de Zoho o, si vino por la web, su email.
 -- estado: creado (pedido abierto en PayPal) | pagado (capturado, importe comprobado) | error

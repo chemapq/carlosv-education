@@ -47,6 +47,7 @@ with l as (
          (array_agg(birth_date order by ts desc) filter (where birth_date is not null))[1] as birth_date,
          (array_agg(from_agency order by ts desc) filter (where from_agency is not null))[1] as from_agency,
          (array_agg(group_reason order by ts desc) filter (where group_reason is not null))[1] as group_reason,
+         (array_agg(grupo order by ts desc) filter (where grupo is not null))[1] as grupo,
          (array_agg(arrival_planned order by ts desc) filter (where arrival_planned is not null))[1] as arrival_planned,
          (array_agg(arrival_date order by ts desc) filter (where arrival_date is not null))[1] as arrival_date,
          (array_agg(utm order by ts desc) filter (where utm is not null))[1] as utm,
@@ -67,6 +68,7 @@ with l as (
          u.profile->>'perfil' as perfil,
          coalesce((u.profile->>'fromAgency')::boolean, l.from_agency) as viene_con_grupo,
          coalesce(u.profile->>'groupReason', l.group_reason) as motivo_grupo,
+         l.grupo as grupo_enlace,
          coalesce((u.profile->>'arrivalPlanned')::boolean, l.arrival_planned) as llegada_espana,
          coalesce(u.profile->>'arrivalDate', l.arrival_date) as fecha_llegada,
          l.utm as origen,
@@ -97,6 +99,7 @@ const alumno = (r: Record<string, unknown>) => ({
   perfil: r.perfil ?? null,
   viene_con_grupo: r.viene_con_grupo ?? null,
   motivo_grupo: r.motivo_grupo ?? null,
+  grupo_enlace: r.grupo_enlace ?? null,
   llegada_espana: r.llegada_espana ?? null,
   fecha_llegada: r.fecha_llegada ?? null,
   origen: r.origen ?? null, // utm_* del enlace (QR del aula, campaña)

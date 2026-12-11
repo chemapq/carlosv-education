@@ -58,7 +58,20 @@ export default function TestAdaptativoPage() {
       else localStorage.removeItem("cve_zoho_id"); // la fase 2 solo lo usa si este intento vino del enlace
     } catch {}
     queueMicrotask(() => setIdZoho(valido));
+    // Enlace del grupo (?grupo=<código del programa>): si el grupo existe, ya no se pregunta si viene con un grupo.
+    const g = qs.get("grupo");
+    if (!valido && g && /^[a-z0-9-]{3,60}$/.test(g)) {
+      fetch(`/api/grupos/enlace/${encodeURIComponent(g)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => {
+          if (!j?.grupo) return;
+          setGrupo(j.grupo);
+          setFromAgency(true);
+        })
+        .catch(() => {});
+    }
   }, []);
+  const [grupo, setGrupo] = useState<{ codigo: string; nombre: string; colegio: string } | null>(null);
   const [person, setPerson] = useState({ name: "", lastName: "", email: "", phone: "", country: "", originCountry: "", sex: "", birthDate: "" });
   const [fromAgency, setFromAgency] = useState<boolean | null>(null);
   const [groupReason, setGroupReason] = useState("");
@@ -69,14 +82,15 @@ export default function TestAdaptativoPage() {
   // Consentimiento de voz e IA, obligatorio para todos antes de empezar (informe 23/10, 2.4.A).
   const [consentVoz, setConsentVoz] = useState(false);
   const menor = esMenor(person.birthDate);
+  // Con el enlace de un grupo ya se sabe que viene con un grupo; si no, la pregunta (y el motivo si dice que sí).
+  const agenciaOk = !!grupo || (fromAgency !== null && (!fromAgency || !!groupReason));
   // Menor de 14 sin enlace de su colegio (p. ej. en la feria): test sin datos personales ni grabación de voz;
   // el resultado solo se ve en pantalla. La expresión la hará con el enlace de su colegio o agencia.
   const [anonimoMenor, setAnonimoMenor] = useState(false);
   const datosOk =
     (["name", "lastName", "phone", "country", "originCountry", "sex", "birthDate"] as const).every((k) => person[k].trim()) &&
     /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(person.email.trim()) &&
-    fromAgency !== null &&
-    (!fromAgency || !!groupReason) &&
+    agenciaOk &&
     llegada !== null &&
     (!llegada || !!fechaLlegada) &&
     !menor &&
@@ -102,7 +116,7 @@ export default function TestAdaptativoPage() {
           ...(sinDatos
             ? []
             : [
-                (fromAgency === null || (fromAgency && !groupReason)) && "agencia",
+                !agenciaOk && "agencia",
                 (llegada === null || (llegada && !fechaLlegada)) && "llegada",
                 !consent && "consent",
               ]),
@@ -141,7 +155,7 @@ export default function TestAdaptativoPage() {
       fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...person, ...llegadaDatos, fromAgency, groupReason: fromAgency ? groupReason : undefined, lang, stage: "start", utm: utm.current }),
+        body: JSON.stringify({ ...person, ...llegadaDatos, fromAgency, groupReason: fromAgency ? groupReason : undefined, grupo: grupo?.codigo, lang, stage: "start", utm: utm.current }),
       }).catch(() => {});
       // La fase 2 (expresión) guarda el nivel final con estos datos sin volver a pedirlos.
       try {
@@ -205,7 +219,7 @@ export default function TestAdaptativoPage() {
         body: JSON.stringify(
           idZoho
             ? { idZoho, lang, stage: "result", level: nivel, tipo: "adaptativo", detalle }
-            : { ...person, ...llegadaDatos, fromAgency, groupReason: fromAgency ? groupReason : undefined, lang, stage: "result", level: nivel, tipo: "adaptativo", detalle, utm: utm.current }
+            : { ...person, ...llegadaDatos, fromAgency, groupReason: fromAgency ? groupReason : undefined, grupo: grupo?.codigo, lang, stage: "result", level: nivel, tipo: "adaptativo", detalle, utm: utm.current }
         ),
       }).catch(() => {});
     }
@@ -345,6 +359,12 @@ export default function TestAdaptativoPage() {
                     </label>
                   </div>
                 )}
+                {grupo && (
+                  <p className="mt-4 rounded-xl bg-brand/5 p-3 text-sm text-brand">
+                    {t("test.grupoLink").replace("{grupo}", grupo.nombre).replace("{colegio}", grupo.colegio)}
+                  </p>
+                )}
+                {!grupo && (
                 <fieldset id="campo-agencia" className={`mt-4${marca("agencia")}`}>
                   <legend className="text-sm text-ink-soft">{`${t("reco.agencyQ")} (${t("form.required")})`}</legend>
                   <div className="mt-2 flex flex-wrap gap-2">
@@ -374,6 +394,7 @@ export default function TestAdaptativoPage() {
                     </select>
                   )}
                 </fieldset>
+                )}
                 <fieldset id="campo-llegada" className={`mt-4${marca("llegada")}`}>
                   <legend className="text-sm text-ink-soft">{`${t("reg.arrivalQ")} (${t("form.required")})`}</legend>
                   <div className="mt-2 flex flex-wrap gap-2">

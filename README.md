@@ -95,6 +95,8 @@ select email, estado, intentos, ultimo_error, proximo from zoho_pendientes order
 
 **Entornos.** QA usa el **sandbox** de Zoho de Carlos V: `ZOHO_CRM_API_URL=https://sandbox.zohoapis.eu` y un refresh token con acceso al sandbox (el mismo Self Client que producción). Producción usa `https://www.zohoapis.eu`. En el servidor van en `.env.local`, junto al resto de secretos ([docs/DESPLIEGUE.md](docs/DESPLIEGUE.md)).
 
+**Enlace del grupo** (11/12/2026). Cada programa del gestor de grupos tiene su enlace del test de nivel, `/test-adaptativo?grupo=<código del programa>` (se copia en `/admin/grupos/<id>`). Con él no se pregunta si viene con un grupo. El lead nuevo va con `Canal = B2B` y en la descripción el grupo, el colegio y el nº de presupuesto; un lead que ya existe solo recibe `Canal = B2B` si lo tenía vacío, y una Persona no se toca (el enlace no verifica quién es). En la web queda como B2B, con el presupuesto del programa: no se le ofrecen cursos ni pago. En `/api/v1` sale como `grupo_enlace`. Solo vale con el programa abierto o cerrado y con `GRUPOS_ACTIVO=1`; un código que no existe se ignora y el test pregunta como siempre.
+
 **Gestor de grupos.** Escribe en Zoho programas (presupuestos), participantes, familias, bajas y cobros con el mismo cliente: ver [docs/GESTOR_GRUPOS.md](docs/GESTOR_GRUPOS.md#escritura-en-zoho-10122026).
 
 Pendiente de decidir: [preguntas para Carlos V](docs/ZOHO_PREGUNTAS_CARLOS_V.md) y [ajustes en la app para Santiago](docs/ZOHO_PARA_SANTIAGO.md) (países e identificación por email).

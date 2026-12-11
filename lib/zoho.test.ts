@@ -17,6 +17,7 @@ const desplegables = (modulo: string) => ({
     { api_name: "Sexo", pick_list_values: ["-None-", "Masculino", "Femenino", "Otro", "Prefiero no decir"].map((v) => ({ actual_value: v })) },
     { api_name: "Pais_actual", pick_list_values: ["Italia", "Francia"].map((v) => ({ actual_value: v })) },
     { api_name: "Nacionalidad", pick_list_values: ["Italia", "Francia"].map((v) => ({ actual_value: v })) },
+    { api_name: "Canal", pick_list_values: ["-None-", "B2B", "B2C"].map((v) => ({ actual_value: v })) },
     { api_name: "Lead_Source", pick_list_values: (modulo === "Leads" ? ["App Carlos V Education"] : ["Evaluador de Nivel"]).map((v) => ({ actual_value: v })) },
   ],
 });
@@ -161,6 +162,39 @@ const escrituras = () => llamadas.filter((l) => l.method !== "GET" && !l.url.inc
   r = await sincronizarConZoho({ email: "solo@test.com", nombre: "Nora", sexo: "hombre" });
   assert.equal(r.accion, "lead_creado");
   assert.deepEqual(leads[0], { Email: "solo@test.com", First_Name: "Nora", Sexo: "Masculino", Lead_Source: "App Carlos V Education", Last_Name: "Nora", id: "L1000" });
+
+  // ---- 5. Enlace del grupo (/test-adaptativo?grupo=<codigo>) ----
+  const grupo = { codigo: "viaje-roma-ab12", nombre: "Viaje Roma 2027", colegio: "Liceo Galilei", presupuesto: "990001" };
+  // Nadie: lead nuevo con Canal B2B y el grupo en la descripción; en la web, sin cursos ni pago.
+  reset();
+  r = await sincronizarConZoho({ email: "alumno.grupo@test.com", nombre: "Gio", apellidos: "Rossi", grupo });
+  assert.equal(r.accion, "lead_creado");
+  assert.equal(leads[0].Canal, "B2B");
+  assert.match(String(leads[0].Description), /enlace del grupo «Viaje Roma 2027» \(Liceo Galilei; código viaje-roma-ab12; presupuesto nº 990001\)/);
+  assert.equal(leads[0].Tag, undefined);
+  assert.equal(await esComercial("alumno.grupo@test.com"), false);
+  // Posible duplicado y grupo: las dos notas en la descripción.
+  reset();
+  leads.push({ id: "L7", Email: "otra@test.com", First_Name: "Gio", Last_Name: "Rossi", Phone: "333 1", Fecha_de_nacimiento: "2008-01-01" });
+  r = await sincronizarConZoho({ email: "gio2@test.com", nombre: "Gio", apellidos: "Rossi", telefono: "3331", fecha_nacimiento: "2008-01-01", grupo });
+  assert.equal(r.accion, "lead_revision");
+  assert.match(String(leads[1].Description), /enlace del grupo[\s\S]*posible duplicado/);
+  // Lead que ya existe: Canal B2B solo si lo tenía vacío; nunca se pisa.
+  reset();
+  leads.push({ id: "L8", Email: "existe@test.com", First_Name: "Ana", Last_Name: "Bo", Canal: "B2C" }, { id: "L9", Email: "vacio@test.com", First_Name: "Eva", Last_Name: "Ca" });
+  await sincronizarConZoho({ email: "existe@test.com", nombre: "Ana", apellidos: "Bo", grupo });
+  await sincronizarConZoho({ email: "vacio@test.com", nombre: "Eva", apellidos: "Ca", grupo });
+  assert.equal(leads[0].Canal, "B2C", "no se pisa el canal que ya tenía");
+  assert.equal(leads[1].Canal, "B2B");
+  assert.equal(leads[0].Description, undefined, "no se toca la descripción de un lead que ya existe");
+  // Persona sin grupo en Zoho: su ficha no gana grupo ni canal, pero en la web queda B2B.
+  reset();
+  personas.push({ id: "P9", Email: "persona@test.com", First_Name: "Leo", Last_Name: "Ma", Canal: "B2C" });
+  r = await sincronizarConZoho({ email: "persona@test.com", nombre: "Leo", apellidos: "Ma", grupo });
+  assert.equal(r.accion, "persona_comercial");
+  assert.equal(personas[0].Canal, "B2C");
+  assert.equal(personas[0].ID_presupuesto_grupo, undefined);
+  assert.equal(await esComercial("persona@test.com"), false);
 
   // El token y los desplegables se piden una vez y se reutilizan.
   assert.equal(tokens, 1);

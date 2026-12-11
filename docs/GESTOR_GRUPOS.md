@@ -130,6 +130,15 @@ select tipo, ref, estado, intentos, ultimo_error, proximo from g_zoho_cola order
 **Prueba en el sandbox (11/12/2026)**, `npx tsx scripts/zoho-grupos-prueba-sandbox.ts` (escribe en el sandbox; se niega si `ZOHO_CRM_API_URL` no es el sandbox; base local en memoria). Crea o reutiliza el presupuesto de prueba «PRUEBA gestor de grupos (Awakelab)», `ID_presupuesto` 990001, y recorre alta, familia, profesor, pasaporte validado, cobro manual y baja. Resultado: todo llega a Zoho y una segunda ejecución reutiliza las mismas Personas (sin duplicados). Dos hallazgos ya resueltos en el código:
 - La búsqueda de Zoho no ve enseguida los registros nuevos: un presupuesto recién creado no salía buscando por su número. Si no aparece, se miran los 1000 presupuestos modificados más recientemente (lectura de la lista, sin índice). Lo mismo puede pasar al buscar Personas recién creadas por el comercial: entonces se crearía una Persona nueva.
 
+## Enlaces de cada programa (11/12/2026)
+
+Cada programa tiene, además de los enlaces personales, dos enlaces para repartir al colegio o la agencia. Los dos se copian en `/admin/grupos/<id>`:
+
+- **Test de nivel:** `/test-adaptativo?grupo=<código>`. No pregunta si viene con un grupo; el lead llega a Zoho con Canal B2B y el grupo y su presupuesto en la descripción, y la web no le ofrece cursos ni pago. Detalle en el README («Enlace del grupo»).
+- **Inscripción:** `/grupos/registro?clave=<clave de inscripción>`. La clave ya viene escrita; si se genera otra, el enlace anterior deja de valer.
+
+Solo funcionan con el programa abierto o cerrado. Un mismo programa sirve para un colegio o para una agencia: si una agencia necesita un enlace para varios viajes, hoy hay que darle el de cada programa.
+
 ## Matriz de permisos
 
 | | CVE | Profesor | Directivo | Participante | Familia |
