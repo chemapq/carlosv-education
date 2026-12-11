@@ -41,8 +41,8 @@ export const cambioDeContacto = (antes: UsuarioContacto, despues: UsuarioContact
 const ESPERAS_MIN = [1, 5, 15, 30, 60]; // después, cada 60 minutos
 export const MAX_INTENTOS = 24;
 
-const reintentable = (e: unknown) => (e instanceof ErrorZoho ? e.reintentable : true); // red o timeout: sí
-const espera = (intentos: number) => ESPERAS_MIN[Math.min(intentos - 1, ESPERAS_MIN.length - 1)];
+export const reintentable = (e: unknown) => (e instanceof ErrorZoho ? e.reintentable : true); // red o timeout: sí
+export const espera = (intentos: number) => ESPERAS_MIN[Math.min(intentos - 1, ESPERAS_MIN.length - 1)];
 const sinVacios = (d: DatosEvaluador) => Object.fromEntries(Object.entries(d).filter(([, v]) => v !== null && v !== undefined && v !== ""));
 
 /** Guarda (o suma a lo pendiente) un envío para reintentarlo. */

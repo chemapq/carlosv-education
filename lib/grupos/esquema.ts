@@ -76,6 +76,35 @@ alter table g_programas add column if not exists clave_alta text unique;
 alter table g_programas add column if not exists updated_at timestamptz not null default now();
 alter table g_personas add column if not exists updated_at timestamptz not null default now();
 
+-- Escritura en Zoho CRM (lib/grupos/zoho.ts, 10/12/2026).
+-- Programa ↔ presupuesto de grupo (Quotes): id_zoho es el ID del registro; zoho_presupuesto, su «ID presupuesto»
+-- (el número que ve el comercial y que va en ID_presupuesto_grupo de cada Persona).
+alter table g_programas add column if not exists zoho_presupuesto bigint;
+-- Cada persona del viaje ↔ su Persona (Contacts) en Zoho. zoho_estado: lo último que se reflejó ('alta' o 'baja').
+alter table g_personas add column if not exists id_zoho text;
+alter table g_personas add column if not exists zoho_estado text;
+-- Cada cobro del gestor ↔ su registro en Cobros (no se duplica al reintentar).
+create table if not exists g_zoho_cobros (
+  pago_id    text primary key,
+  id_zoho    text not null,
+  created_at timestamptz not null default now()
+);
+-- Cola de envíos a Zoho: solo «qué» enviar (tipo + id); los datos se leen al enviar, así nunca se manda
+-- algo viejo y no guarda datos personales. Uno pendiente por elemento.
+create table if not exists g_zoho_cola (
+  id           serial primary key,
+  tipo         text not null check (tipo in ('programa', 'persona', 'pago')),
+  ref          text not null,
+  estado       text not null default 'pendiente' check (estado in ('pendiente', 'fallido')),
+  intentos     integer not null default 0,
+  ultimo_error text,
+  proximo      timestamptz not null default now(),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create unique index if not exists g_zoho_cola_ref_idx on g_zoho_cola (tipo, ref) where estado = 'pendiente';
+create index if not exists g_zoho_cola_proximo_idx on g_zoho_cola (proximo) where estado = 'pendiente';
+
 -- Ficheros subidos para cada requisito (se guardan en GRUPOS_DIR, no en la base).
 create table if not exists g_documentos (
   id              uuid primary key default gen_random_uuid(),

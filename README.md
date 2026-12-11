@@ -76,6 +76,8 @@ select email, estado, intentos, ultimo_error, proximo from zoho_pendientes order
 
 **Entornos.** QA usa el **sandbox** de Zoho de Carlos V: `ZOHO_CRM_API_URL=https://sandbox.zohoapis.eu` y un refresh token con acceso al sandbox (el mismo Self Client que producción). Producción usa `https://www.zohoapis.eu`. En el servidor van en `../.env`, junto al resto de secretos (`compose.yaml`).
 
+**Gestor de grupos.** Escribe en Zoho programas (presupuestos), participantes, familias, bajas y cobros con el mismo cliente: ver [docs/GESTOR_GRUPOS.md](docs/GESTOR_GRUPOS.md#escritura-en-zoho-10122026).
+
 Pendiente de decidir: [preguntas para Carlos V](docs/ZOHO_PREGUNTAS_CARLOS_V.md) y [ajustes en la app para Santiago](docs/ZOHO_PARA_SANTIAGO.md) (países e identificación por email).
 
 ## Informe del 23/10 (Carlos V)

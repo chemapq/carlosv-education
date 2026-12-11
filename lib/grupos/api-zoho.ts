@@ -1,6 +1,7 @@
 // ============================================================
 // Gestor de grupos — API v1 para Zoho (/api/v1/grupos), con la misma arquitectura que el evaluador
-// (lib/api-v1.ts): Zoho consulta a demanda con ?desde= y la misma clave (ZOHO_API_KEY); nosotros no escribimos en Zoho.
+// (lib/api-v1.ts): Zoho consulta a demanda con ?desde= y la misma clave (ZOHO_API_KEY). Además la app escribe en Zoho
+// presupuestos, personas y cobros (lib/grupos/zoho.ts).
 // Lo único que Zoho escribe es el ID de su ficha en cada programa (decisión 1).
 // Nunca salen datos de salud ni ficheros: solo si la salud está completada.
 // ============================================================
@@ -8,6 +9,7 @@
 import { query } from "../pg";
 import { asegurarEsquema } from "./esquema";
 import { estadoParticipantes, type Estado } from "./datos";
+import { avisarZoho } from "./zoho";
 
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : (v as string | null) ?? null);
 const dia = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 10) : (v as string | null) ?? null);
@@ -46,6 +48,7 @@ export async function vincularProgramaZoho(id: string, idZoho: string | null) {
   await asegurarEsquema();
   if (!UUID.test(id)) return null;
   const [r] = await query(`update g_programas set id_zoho = $1, updated_at = now() where id = $2 returning id, id_zoho, updated_at`, [idZoho, id]);
+  if (r) await avisarZoho("programa", r.id);
   return r ? { id: r.id, id_zoho: r.id_zoho, actualizado: iso(r.updated_at) } : null;
 }
 

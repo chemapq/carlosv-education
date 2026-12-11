@@ -7,6 +7,7 @@
 import { createHash, randomBytes } from "crypto";
 import { query } from "../pg";
 import { asegurarEsquema } from "./esquema";
+import { avisarZoho } from "./zoho";
 
 export const grupoActivo = () => process.env.GRUPOS_ACTIVO === "1";
 
@@ -108,6 +109,7 @@ export async function actualizarPrograma(id: string, d: Record<string, unknown>)
   await asegurarEsquema();
   const sets: string[] = [];
   const vals: unknown[] = [];
+  const [antes] = "id_zoho" in d ? await query(`select id_zoho, zoho_presupuesto from g_programas where id = $1`, [id]) : [];
   for (const c of CAMPOS) {
     if (!(c in d)) continue;
     let v = d[c];
@@ -124,6 +126,8 @@ export async function actualizarPrograma(id: string, d: Record<string, unknown>)
   sets.push(`updated_at = now()`);
   vals.push(id);
   const [r] = await query(`update g_programas set ${sets.join(", ")} where id = $${vals.length} returning *`, vals);
+  // Presupuesto de Zoho nuevo (o aún sin comprobar): se comprueba y se envía a su gente.
+  if (r && antes && (r.id_zoho !== antes.id_zoho || (r.id_zoho && !r.zoho_presupuesto))) await avisarZoho("programa", id);
   return r ? aPrograma(r) : null;
 }
 
@@ -230,6 +234,7 @@ export async function anadirPersona(pid: string, d: { rol: Rol; nombre: string; 
     );
     res.familia = { persona: f, token: tf.token };
   }
+  await avisarZoho("persona", p.id);
   return res;
 }
 
@@ -249,11 +254,13 @@ export function leerLineas(texto: string) {
 export async function regenerarEnlace(pid: string, personaId: string) {
   const t = nuevoToken();
   const [p] = await query(`update g_personas set token_hash = $1, activo = true, updated_at = now() where id = $2 and programa_id = $3 returning id`, [t.hash, personaId, pid]);
+  await avisarZoho("persona", p?.id); // si estaba de baja, vuelve al viaje
   return p ? t.token : null;
 }
 
 export async function bajaPersona(pid: string, personaId: string) {
-  await query(`update g_personas set activo = false, token_hash = null, updated_at = now() where (id = $1 or participante_id = $1) and programa_id = $2`, [personaId, pid]);
+  const rows = await query(`update g_personas set activo = false, token_hash = null, updated_at = now() where (id = $1 or participante_id = $1) and programa_id = $2 returning id`, [personaId, pid]);
+  for (const r of rows) await avisarZoho("persona", r.id);
 }
 
 export async function personaPorToken(token: string): Promise<Persona | null> {
@@ -270,6 +277,7 @@ export async function personaPorToken(token: string): Promise<Persona | null> {
 /** Une una persona a una cuenta de users. */
 export async function vincular(personaId: string, userId: string) {
   await query(`update g_personas set user_id = $1, updated_at = now() where id = $2`, [userId, personaId]);
+  await avisarZoho("persona", personaId); // la familia: ahora tiene nombre y email (los de su cuenta)
 }
 
 /** Personas activas de una cuenta en programas no archivados (un profesor puede tener dos viajes; una familia, dos hijos). */
@@ -381,9 +389,10 @@ export async function registrarDocumento(d: { participante_id: string; requisito
 export async function revisarDocumento(pid: string, docId: string, estado: "validado" | "rechazado", nota: string | null, revisor: string) {
   const [r] = await query(
     `update g_documentos d set estado = $1, nota = $2, revisado_por = $3, revisado_at = now()
-     from g_personas x where d.id = $4 and x.id = d.participante_id and x.programa_id = $5 returning d.id`,
+     from g_personas x where d.id = $4 and x.id = d.participante_id and x.programa_id = $5 returning d.id, d.participante_id`,
     [estado, txt(nota, 500), revisor, docId, pid]
   );
+  await avisarZoho("persona", r?.participante_id); // pasaporte y normas
   return !!r;
 }
 
@@ -442,10 +451,13 @@ export async function pagoManual(pid: string, participanteId: string, plazoId: n
   const [pl] = await query(`select id from g_plazos where id = $1 and programa_id = $2`, [plazoId, pid]);
   const [pa] = await query(`select id from g_personas where id = $1 and programa_id = $2 and rol = 'participante'`, [participanteId, pid]);
   if (!pl || !pa || !(importe > 0)) throw new Error("faltan_datos");
+  const id = `MAN-${randomBytes(6).toString("hex").toUpperCase()}`;
   await query(
     `insert into pagos (id, pasarela, producto, importe, estado, detalle, pagado_at) values ($1, 'manual', 'grupo_plazo', $2, 'pagado', $3, now())`,
-    [`MAN-${randomBytes(6).toString("hex").toUpperCase()}`, importe.toFixed(2), JSON.stringify({ programa: pid, participante: participanteId, plazo: plazoId, nota: txt(nota, 300), autor })]
+    [id, importe.toFixed(2), JSON.stringify({ programa: pid, participante: participanteId, plazo: plazoId, nota: txt(nota, 300), autor })]
   );
+  await avisarZoho("pago", id);
+  return id;
 }
 
 // ---------- Cierre (decisión 10) ----------
@@ -483,7 +495,7 @@ export async function avisosDe(pid: string, para?: "profesores" | "participantes
 
 export async function personasDe(pid: string) {
   return query(
-    `select id, rol, nombre, email, menor, participante_id, activo, ultimo_acceso, created_at, user_id is not null as con_cuenta from g_personas where programa_id = $1 order by rol, nombre`,
+    `select id, rol, nombre, email, menor, participante_id, activo, ultimo_acceso, created_at, user_id is not null as con_cuenta, id_zoho from g_personas where programa_id = $1 order by rol, nombre`,
     [pid]
   );
 }

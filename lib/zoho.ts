@@ -48,12 +48,12 @@ export type ResultadoZoho =
 
 export type Coincidencia = { modulo: "Personas" | "Leads"; id: string; por: "email" | "telefono" | "nombre_y_fecha" };
 
-type Registro = Record<string, unknown> & { id: string };
+export type Registro = Record<string, unknown> & { id: string };
 
 // ---------------- Mapeo (campos del CRM de Carlos V, leídos el 9/12/2026) ----------------
 
 const SEXO_ZOHO: Record<string, string> = { mujer: "Femenino", hombre: "Masculino", no_indica: "Prefiero no decir" };
-const ORIGEN_LEAD = "App Carlos V Education"; // Lead_Source de los leads que crea el evaluador
+export const ORIGEN_LEAD = "App Carlos V Education"; // Lead_Source de los leads que crea el evaluador
 // Desplegables: solo se envía el valor si existe en Zoho (p. ej. «Chequia» no está en su lista de países).
 const DESPLEGABLES = ["Sexo", "Pais_actual", "Nacionalidad", "Lead_Source"];
 
@@ -77,7 +77,7 @@ export function camposZoho(d: DatosEvaluador, modulo: "personas" | "leads"): Rec
 
 // ---------------- Configuración ----------------
 
-function config() {
+export function config() {
   const env = process.env;
   const clientId = env.ZOHO_CRM_CLIENT_ID?.trim();
   const clientSecret = env.ZOHO_CRM_CLIENT_SECRET?.trim();
@@ -92,7 +92,7 @@ function config() {
     version: env.ZOHO_CRM_VERSION || "v8",
   };
 }
-type Config = NonNullable<ReturnType<typeof config>>;
+export type Config = NonNullable<ReturnType<typeof config>>;
 
 const PERSONAS = "Contacts";
 const LEADS = "Leads";
@@ -141,7 +141,7 @@ async function accessToken(c: Config): Promise<string> {
   return renovando;
 }
 
-async function crm(c: Config, method: string, ruta: string, body?: unknown): Promise<Record<string, unknown> | null> {
+export async function crm(c: Config, method: string, ruta: string, body?: unknown): Promise<Record<string, unknown> | null> {
   const r = await fetchImpl(`${c.api}/crm/${c.version}/${ruta}`, {
     method,
     headers: { Authorization: `Zoho-oauthtoken ${await accessToken(c)}`, ...(body ? { "Content-Type": "application/json" } : {}) },
@@ -169,7 +169,7 @@ async function valoresDesplegables(c: Config, modulo: string): Promise<Map<strin
 }
 
 /** Quita los valores de desplegable que Zoho no tiene (rechazaría o crearía valores nuevos). */
-async function soloValoresValidos(c: Config, modulo: string, campos: Record<string, unknown>): Promise<Record<string, unknown>> {
+export async function soloValoresValidos(c: Config, modulo: string, campos: Record<string, unknown>): Promise<Record<string, unknown>> {
   const valores = await valoresDesplegables(c, modulo);
   const fuera: string[] = [];
   const limpio = Object.fromEntries(
@@ -185,7 +185,7 @@ async function soloValoresValidos(c: Config, modulo: string, campos: Record<stri
 }
 
 /** Búsqueda en un módulo: `email` y `phone` buscan en todos los campos de ese tipo; `criteria`, por campos concretos. */
-async function buscar(c: Config, modulo: string, filtro: Record<string, string>, campos: string[]): Promise<Registro[]> {
+export async function buscar(c: Config, modulo: string, filtro: Record<string, string>, campos: string[]): Promise<Registro[]> {
   const todos: Registro[] = [];
   for (let page = 1; page <= 3; page++) {
     const q = new URLSearchParams({ ...filtro, fields: ["id", ...campos].join(","), per_page: "200", page: String(page) });
@@ -196,12 +196,39 @@ async function buscar(c: Config, modulo: string, filtro: Record<string, string>,
   return todos;
 }
 
-async function guardar(c: Config, method: "POST" | "PUT", modulo: string, registro: Record<string, unknown>): Promise<string> {
+export async function guardar(c: Config, method: "POST" | "PUT", modulo: string, registro: Record<string, unknown>): Promise<string> {
   const json = await crm(c, method, encodeURIComponent(modulo), { data: [registro] });
   const r = (json?.data as { status?: string; code?: string; message?: string; details?: { id?: string } }[] | undefined)?.[0];
   if (r?.status !== "success" || !r.details?.id)
     throw new ErrorZoho(`zoho ${method} ${modulo}: ${r?.code ?? "?"} ${r?.message ?? ""} ${JSON.stringify(r?.details ?? {})}`, false);
   return r.details.id;
+}
+
+/** Un registro por su ID; null si no existe (o se borró). */
+export async function leer(c: Config, modulo: string, id: string, campos: string[]): Promise<Registro | null> {
+  if (!/^\d{1,30}$/.test(id)) return null;
+  try {
+    const json = await crm(c, "GET", `${encodeURIComponent(modulo)}/${id}?${new URLSearchParams({ fields: ["id", ...campos].join(",") })}`);
+    return ((json?.data as Registro[] | undefined) ?? [])[0] ?? null;
+  } catch (e) {
+    if (e instanceof ErrorZoho && / HTTP (204|400|404) /.test(e.message)) return null; // ID que no existe
+    throw e;
+  }
+}
+
+/** Añade una etiqueta a un registro (Zoho la crea si no existe). */
+export async function etiquetar(c: Config, modulo: string, id: string, etiqueta: string): Promise<void> {
+  await crm(c, "POST", `${encodeURIComponent(modulo)}/${id}/actions/add_tags`, { tags: [{ name: etiqueta }] });
+}
+
+/** Quita una etiqueta de un registro (si no la tiene, no pasa nada). */
+export async function quitarEtiqueta(c: Config, modulo: string, id: string, etiqueta: string): Promise<void> {
+  await crm(c, "POST", `${encodeURIComponent(modulo)}/${id}/actions/remove_tags`, { tags: [{ name: etiqueta }] });
+}
+
+/** Nota en un registro, para que el comercial vea qué ha pasado y cuándo. */
+export async function nota(c: Config, modulo: string, id: string, titulo: string, contenido: string): Promise<void> {
+  await crm(c, "POST", `${encodeURIComponent(modulo)}/${id}/Notes`, { data: [{ Note_Title: titulo.slice(0, 120), Note_Content: contenido.slice(0, 2000) }] });
 }
 
 // ---------------- Reglas ----------------

@@ -66,7 +66,7 @@ Para contrastar con Carlos V: si la clave por programa les vale o prefieren que 
 
 ## Conexión con Zoho (6/12/2026)
 
-La misma arquitectura que el evaluador (`docs/PLAN.md`, apartado 2): **Zoho consulta nuestra API cuando quiere y nosotros no escribimos en Zoho.** Los datos viven en la base de la instancia; Zoho importa lo nuevo o cambiado. La integración del lado de Zoho la lleva Leo.
+Dos sentidos. **Zoho puede consultar nuestra API** (abajo) y, desde el 10/12/2026, **la app escribe en Zoho** (siguiente apartado), como el evaluador. Del lado de Zoho no se llegó a hacer la importación por API, así que la escritura desde la app es la vía principal.
 
 ```mermaid
 flowchart LR
@@ -96,6 +96,40 @@ flowchart LR
 **Qué nunca sale por la API:** datos de salud (solo `salud_completada`), ficheros, contraseñas, enlaces personales y fechas de nacimiento (el registro solo guarda si es menor).
 
 **Para producción:** activar el gestor (`GRUPOS_ACTIVO=1`) por el flujo de QA. La clave de la API ya existe en producción (`ZOHO_API_KEY`) y es la misma que usa el evaluador.
+
+## Escritura en Zoho (10/12/2026)
+
+`lib/grupos/zoho.ts`, con el mismo cliente, credenciales y entornos que el evaluador (`lib/zoho.ts`; en QA, el sandbox). Sin credenciales `ZOHO_CRM_*` no hace nada.
+
+| En el gestor | En Zoho | Cuándo |
+| --- | --- | --- |
+| Programa | Presupuesto de grupo (`Quotes`). CVE pone en «Presupuesto de Zoho» el ID del registro o su «ID presupuesto»; la app comprueba que existe y guarda los dos (`g_programas.id_zoho`, `zoho_presupuesto`). Si el programa no tiene fechas, toma `Fecha_de_llegada` y `Fecha_de_finalizacion`. | Al guardar un presupuesto nuevo (panel de CVE o `PUT /api/v1/grupos/programas/{id}/zoho`) |
+| Participante | Persona (`Contacts`): `Presupuestos` (lookup), `ID_presupuesto_grupo`, `Canal = B2B`; al crearla, nombre, email y `Lead_Source` = «App Carlos V Education». Nota en la ficha con el viaje. Su email propio queda B2B en la web (sin cursos ni pago). | Alta, enlace renovado, documento revisado |
+| Pasaporte, normas | `Escaneado_de_pasaporte`, `Normas_Firmadas` = `true` cuando el documento se valida. Solo se marcan, nunca se desmarcan (un comercial pudo marcarlas a mano). **Provisional:** se reconoce el requisito por su nombre («pasaporte», «normas»). | Documento revisado |
+| Familia | Persona con el nombre y email de su cuenta, y `Tutor` del participante. **Pendiente (Carlos V):** el campo `Tutor` tiene en Zoho un filtro («Alumnos por tutor») que una familia nueva no cumple; mientras, la familia queda en una nota del participante. | Cuando la familia tiene cuenta |
+| Profesor, directivo | Persona con una nota del viaje. **Pendiente (Paco):** si van como `Persona_de_contacto` del presupuesto o `Nombre_responsable` de cada participante. | Alta |
+| Baja | Se quitan `Presupuestos` e `ID_presupuesto_grupo` (solo si siguen siendo los de este viaje), etiqueta «Baja grupo» y nota. `Canal` se queda en B2B. Si vuelve (CVE le renueva el enlace), recupera el presupuesto, se le quita la etiqueta y nota «Vuelve al viaje». **Provisional, a confirmar con Paco.** Archivar el programa no es una baja. | Baja, vuelta |
+| Cobro de un plazo (PayPal o manual) | Registro en `Cobros`: `Presupuesto`, `Nombre_de_Participante`, `Importe_de_Cobro`, `Fecha_de_Cobro`, `Forma_de_pago_Cobros` (PayPal / Manual), `ID_presupuesto`, `Obs` (viaje, plazo, referencia). Una sola vez por pago (`g_zoho_cobros`). | Pago cobrado |
+
+**Identificación.** Los menores no tienen email y las familias comparten uno, así que la Persona se busca solo la primera vez y su ID queda en `g_personas.id_zoho`. Cascada: 1) Persona del mismo presupuesto con el mismo nombre (el comercial pudo cargar la lista); 2) mismo email y mismo nombre. Si hay varias posibles, o un lead sin convertir con ese email y nombre, se crea la Persona con la etiqueta «Posible duplicado» y las coincidencias en `Description` (opción B, como el evaluador).
+
+**Nombre y apellidos.** El gestor tiene un solo campo de nombre: con 3 palabras o más, las dos últimas van a `Last_Name` («Ana María García López» → «Ana María» + «García López»). Provisional hasta separar nombre y apellidos (propuesta a Santiago).
+
+**Sin presupuesto vinculado no se envía nada.** Al vincularlo se envían todas las personas y los cobros que ya había.
+
+**Cola** (`g_zoho_cola`): cada cambio apunta solo qué enviar (tipo e id), y los datos se leen al enviar: un reintento nunca manda algo viejo y la cola no guarda datos personales. Mismas esperas que el evaluador (1, 5, 15, 30 min y cada hora, hasta 24 intentos); un 400 o un presupuesto que no existe quedan `fallido` al momento. El panel del programa muestra el presupuesto vinculado y los envíos pendientes o fallidos.
+
+```sql
+select tipo, ref, estado, intentos, ultimo_error, proximo from g_zoho_cola order by id;
+```
+
+**Nunca se envía:** salud, ficheros, contraseñas, enlaces personales, avisos ni agenda.
+
+**Comprobar un Zoho (solo lectura):** `npx tsx scripts/zoho-grupos-comprobar.ts [ID presupuesto]` (lee `.env.local`).
+
+**Prueba en el sandbox (11/12/2026)**, `npx tsx scripts/zoho-grupos-prueba-sandbox.ts` (escribe en el sandbox; se niega si `ZOHO_CRM_API_URL` no es el sandbox; base local en memoria). Crea o reutiliza el presupuesto de prueba «PRUEBA gestor de grupos (Awakelab)», `ID_presupuesto` 990001, y recorre alta, familia, profesor, pasaporte validado, cobro manual y baja. Resultado: todo llega a Zoho y una segunda ejecución reutiliza las mismas Personas (sin duplicados). Dos hallazgos ya resueltos en el código:
+- La búsqueda de Zoho no ve enseguida los registros nuevos: un presupuesto recién creado no salía buscando por su número. Si no aparece, se miran los 1000 presupuestos modificados más recientemente (lectura de la lista, sin índice). Lo mismo puede pasar al buscar Personas recién creadas por el comercial: entonces se crearía una Persona nueva.
+- El filtro del campo `Tutor` (arriba).
 
 ## Matriz de permisos
 
