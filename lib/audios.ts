@@ -1,6 +1,6 @@
 // ============================================================
 // Grabaciones de la expresión oral (fase 2). Acordado con Carlos V el 23/10:
-// · Se guardan aquí (AUDIO_DIR, por defecto /datos/audios en el servidor) solo hasta que Zoho se las lleva.
+// · Se guardan aquí (AUDIO_DIR, por defecto junto a la base de PGlite, o .data/audios) solo hasta que Zoho se las lleva.
 // · Zoho las lista y descarga por la API v1 y confirma con DELETE: entonces se borran.
 // · Como mucho AUDIO_RETENCION_DIAS (7) aunque nadie las haya descargado.
 // El nombre de descarga identifica al alumno y la evaluación: <ID de Zoho o email>_<evaluación>_<fecha>.<ext>.

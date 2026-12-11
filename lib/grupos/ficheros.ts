@@ -1,6 +1,6 @@
 // ============================================================
 // Gestor de grupos — ficheros de los participantes (pasaporte, autorizaciones…).
-// Se guardan en GRUPOS_DIR (por defecto, junto a la base: /datos/grupos en el servidor), con permisos 600,
+// Se guardan en GRUPOS_DIR (por defecto, junto a la base: <carpeta de datos>/grupos en el servidor), con permisos 600,
 // fuera del directorio público. Solo los sirve /api/grupos/documento/<id> tras comprobar el acceso.
 // ============================================================
 

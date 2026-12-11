@@ -1,7 +1,7 @@
 // ============================================================
 // Voces de ElevenLabs (cuenta de Awakelab): Cristina, la de OpositaFijo y hosts-jev, con el modelo y los ajustes de
 // opositafijo/voz.mjs, y Fer como voz masculina. El alumno elige una de las dos.
-// Cada frase se locuta una vez y se guarda en disco (VOZ_DIR, por defecto /datos/voz en el servidor): la siguiente
+// Cada frase se locuta una vez y se guarda en disco (VOZ_DIR, por defecto junto a la base de PGlite, o .data/voz): la siguiente
 // vez sale de ahí y no se paga. Sin ELEVENLABS_API_KEY o si ElevenLabs falla, la página usa la voz del navegador.
 // A ElevenLabs solo va texto fijo de la web (lib/vozPermitidos.ts), nunca datos del alumno.
 // ============================================================

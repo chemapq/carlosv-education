@@ -3,7 +3,7 @@ import { query } from "@/lib/pg";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Salud para el despliegue (boxes-desplegar) y el healthcheck de Docker: la app responde y la base contesta.
+// Salud para el despliegue y la monitorización (docs/DESPLIEGUE.md): la app responde y la base contesta.
 export async function GET() {
   try {
     await query("select 1");

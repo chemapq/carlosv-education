@@ -150,7 +150,7 @@ select tipo, ref, estado, intentos, ultimo_error, proximo from g_zoho_cola order
 - Cuentas: contraseñas con scrypt (como el resto de la app), de al menos 10 caracteres; la sesión es la cookie `cve_session` de la app. La clave de inscripción tiene 8 caracteres de un alfabeto de 31 (unos 850.000 millones de combinaciones), solo vale con el programa abierto y CVE puede cambiarla.
 - Enlaces: token aleatorio de 192 bits; en la base solo su hash SHA-256. Un enlace nuevo invalida el anterior; la baja y el archivo los cortan.
 - Sesión: cookie `cve_grupo` firmada con `AUTH_SECRET`, 60 días, `HttpOnly`.
-- Ficheros: en `GRUPOS_DIR` (QA: `/datos/grupos`), permisos 600, fuera de lo público. El tipo se comprueba por el contenido, no por la extensión. Se sirven solo a CVE y al propio participante o su familia.
+- Ficheros: en `GRUPOS_DIR` (por defecto junto a la base de PGlite; en el servidor, `/var/lib/carlosv-education/grupos`), permisos 600, fuera de lo público. El tipo se comprueba por el contenido, no por la extensión. Se sirven solo a CVE y al propio participante o su familia.
 - Salud: categoría especial; sin consentimiento expreso no se guarda.
 - Todo vive en la instancia de AWS: nada sale a servicios externos salvo el pago (PayPal).
 

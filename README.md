@@ -1,7 +1,7 @@
 # Carlos V Education · Evaluador de nivel de español
 
 Cliente: Carlos V Education. Construido por Rodrigo Poblete (Awakelab), cedido a Awakelab el 29/9/2026.
-Next.js 16 + Postgres + Stripe + Claude. Se monta en la instancia AWS de Awakelab (antes, Vercel de Rodrigo).
+Next.js 16 + Postgres + Stripe + Claude. Se despliega como app de Node, sin Docker, con Nginx delante: [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
 Plan de trabajo y decisiones: [docs/PLAN.md](docs/PLAN.md).
 
 ```bash
@@ -12,10 +12,12 @@ npm test       # capa de datos y API v1 contra Postgres en memoria
 
 ## Variables de entorno (en el servidor, nunca en el repo)
 
+En el servidor van en `.env.local` (permisos 600). Plantilla: [`.env.example`](.env.example).
+
 | Variable | Para qué | Obligatoria en producción |
 | --- | --- | --- |
 | `DATABASE_URL` | Postgres de la red de Awakelab (esquema en `lib/schema.ts`, se aplica solo) | Sí (o `PGLITE_DIR` en QA) |
-| `PGLITE_DIR` | Base embebida en esa carpeta (QA, hasta tener el Postgres) | No |
+| `PGLITE_DIR` | Base embebida en esa carpeta (QA, sin Postgres) | Sí, si no hay `DATABASE_URL` |
 | `AUTH_SECRET` | Firma de la cookie de sesión | Sí (sin ella el login falla) |
 | `SUPERADMIN_PASSWORD` | Contraseña del superadmin al sembrarlo | Sí (sin ella no se siembra) |
 | `ZOHO_API_KEY` | Clave con la que Zoho llama a `/api/v1` | Sí (sin ella la API está cerrada) |
@@ -23,10 +25,15 @@ npm test       # capa de datos y API v1 contra Postgres en memoria
 | `ANTHROPIC_API_KEY` | Orientación y corrección abierta | Para la IA |
 | `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_ENV` | Pago con PayPal (`live` en producción; si no, sandbox) | Para cobrar |
 | `RETENCION_DIAS` | Borrado de datos personales de la entrada B (30 por defecto) | No |
-| `AUDIO_DIR`, `AUDIO_RETENCION_DIAS` | Grabaciones de la fase 2 (por defecto `/datos/audios`, 7 días) | No |
+| `AUDIO_DIR`, `AUDIO_RETENCION_DIAS` | Grabaciones de la fase 2 (por defecto junto a la base de PGlite o en `.data/audios`, 7 días) | No |
 | `ELEVENLABS_API_KEY` | Voz de Cristina (cuenta de ElevenLabs de Awakelab); sin ella, la voz del navegador | No |
-| `VOZ_DIR` | Caché de los MP3 de Cristina (por defecto `/datos/voz`) | No |
+| `VOZ_DIR` | Caché de los MP3 de Cristina (por defecto junto a la base de PGlite o en `.data/voz`) | No |
 | `ZOHO_CRM_CLIENT_ID`, `ZOHO_CRM_CLIENT_SECRET`, `ZOHO_CRM_REFRESH_TOKEN` | Escribir en el Zoho CRM de Carlos V desde el evaluador (`lib/zoho.ts`). Sin ellas no se escribe nada. El refresh token se genera con `node scripts/zoho-refresh-token.mjs` | Para sincronizar |
+| `URL_PUBLICA` | Dominio público con `https://` (enlaces de grupos, vuelta de Stripe y PayPal) | Sí |
+| `SUPERADMIN_EMAIL` | Email del superadmin (por defecto `super@carlosv.education`) | No |
+| `GRUPOS_ACTIVO`, `GRUPOS_DIR` | `1` activa el gestor de grupos; carpeta de sus documentos (por defecto junto a la base de PGlite o en `.data/grupos`) | Para el gestor |
+| `MAP_ACTIVO`, `MAP_API_KEY`, `MAP_EMPRESA_ID`, `MAP_TAXONOMY_ID`, `MAP_BASE_URL` | Conexión con MAP (Mindcolab); `MAP_ACTIVO=1` para activarla | No |
+| `CVE_CLAUDE_MODEL`, `CVE_GRADER_MODEL`, `MODELO_VOZ`, `ELEVEN_URL` | Cambiar los modelos de IA y de voz | No |
 | `ZOHO_CRM_ACCOUNTS_URL`, `ZOHO_CRM_API_URL`, `ZOHO_CRM_VERSION` | Región y versión (por defecto `https://accounts.zoho.eu`, `https://www.zohoapis.eu`, `v8`) | No |
 
 ## Voz de Cristina (y de Fer)
@@ -86,7 +93,7 @@ Solo se envían campos con valor (nunca se borra lo que ya hay en Zoho), y en lo
 select email, estado, intentos, ultimo_error, proximo from zoho_pendientes order by id;
 ```
 
-**Entornos.** QA usa el **sandbox** de Zoho de Carlos V: `ZOHO_CRM_API_URL=https://sandbox.zohoapis.eu` y un refresh token con acceso al sandbox (el mismo Self Client que producción). Producción usa `https://www.zohoapis.eu`. En el servidor van en `../.env`, junto al resto de secretos (`compose.yaml`).
+**Entornos.** QA usa el **sandbox** de Zoho de Carlos V: `ZOHO_CRM_API_URL=https://sandbox.zohoapis.eu` y un refresh token con acceso al sandbox (el mismo Self Client que producción). Producción usa `https://www.zohoapis.eu`. En el servidor van en `.env.local`, junto al resto de secretos ([docs/DESPLIEGUE.md](docs/DESPLIEGUE.md)).
 
 **Gestor de grupos.** Escribe en Zoho programas (presupuestos), participantes, familias, bajas y cobros con el mismo cliente: ver [docs/GESTOR_GRUPOS.md](docs/GESTOR_GRUPOS.md#escritura-en-zoho-10122026).
 

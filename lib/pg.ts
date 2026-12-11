@@ -19,10 +19,13 @@ async function conectar(): Promise<Exec> {
     const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
     db = { query: (t, p) => pool.query(t, p), exec: (s) => pool.query(s) };
   } else {
-    // En producción solo con PGLITE_DIR explícito (QA del servidor hasta tener el Postgres de la red).
+    // En producción solo con PGLITE_DIR explícito (QA sin Postgres).
     if (process.env.NODE_ENV === "production" && !process.env.PGLITE_DIR) throw new Error("DATABASE_URL no configurado");
     const { PGlite } = await import("@electric-sql/pglite");
-    const lite = new PGlite(process.env.PGLITE_DIR || ".data/pg");
+    const dir = process.env.PGLITE_DIR || ".data/pg";
+    // Sin Docker la carpeta puede no existir todavía: PGlite solo crea la última.
+    if (!dir.startsWith("memory:")) (await import("node:fs")).mkdirSync(dir, { recursive: true });
+    const lite = new PGlite(dir);
     db = { query: (t, p) => lite.query<Row>(t, p), exec: (s) => lite.exec(s) };
   }
   await db.exec(SCHEMA);
