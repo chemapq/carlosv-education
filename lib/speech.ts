@@ -27,6 +27,12 @@ export const BCP47: Record<Lang, string> = {
 // ============================================================
 // Tipos mínimos para Web Speech API (no incluidos en lib.dom)
 // ============================================================
+/** Lo que llega en cada resultado de la Web Speech API (solo lo que se usa). */
+type SRResultEvent = {
+  resultIndex: number;
+  results: ArrayLike<{ isFinal: boolean; 0: { transcript: string; confidence: number } }>;
+};
+
 type SRType = {
   lang: string;
   continuous: boolean;
@@ -35,14 +41,18 @@ type SRType = {
   start: () => void;
   stop: () => void;
   abort: () => void;
-  onresult: ((e: any) => void) | null;
-  onerror: ((e: any) => void) | null;
+  onresult: ((e: SRResultEvent) => void) | null;
+  onerror: ((e: { error?: string }) => void) | null;
   onend: (() => void) | null;
 };
 
+// Para leer con useSyncExternalStore valores del navegador que no cambian: en el servidor y al hidratar, el de servidor.
+const sinCambios = () => () => {};
+
 function getSR(): (new () => SRType) | null {
   if (typeof window === "undefined") return null;
-  return (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition || null;
+  const w = window as unknown as { SpeechRecognition?: new () => SRType; webkitSpeechRecognition?: new () => SRType };
+  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
 }
 
 // ============================================================
@@ -149,13 +159,16 @@ export const useVoz = () => useSyncExternalStore(suscribirVoz, vozGuardada, (): 
  * se manda a ElevenLabs). `paused`: lo que suena está en pausa (pause/resume).
  */
 export function useTTS({ soloNavegador = false }: { soloNavegador?: boolean } = {}) {
-  const [supported, setSupported] = useState(false);
+  const supported = useSyncExternalStore(
+    sinCambios,
+    () => typeof Audio !== "undefined" || "speechSynthesis" in window,
+    () => false,
+  );
   const [speaking, setSpeaking] = useState(false);
   const [paused, setPaused] = useState(false);
   const [yo] = useState(() => ({})); // identifica a este componente como dueño de lo que suena
 
   useEffect(() => {
-    setSupported(typeof window !== "undefined" && (typeof Audio !== "undefined" || "speechSynthesis" in window));
     if (!soloNavegador && typeof Audio !== "undefined") audioDeLaPagina();
     // Al desmontar, calla lo que estaba diciendo este componente.
     return () => {
@@ -266,7 +279,7 @@ export function useTTS({ soloNavegador = false }: { soloNavegador?: boolean } = 
 // Reconocimiento de voz (STT)
 // ============================================================
 export function useSTT() {
-  const [supported, setSupported] = useState(false);
+  const supported = useSyncExternalStore(sinCambios, () => !!getSR(), () => false);
   const [listening, setListening] = useState(false);
   const [transcript, setTranscript] = useState(""); // en vivo (confirmado + parcial) para mostrar
   const [final, setFinal] = useState(""); // texto confirmado; se emite una sola vez por enunciado
@@ -275,10 +288,6 @@ export function useSTT() {
   const finalAccum = useRef("");
   // Escucha abierta: el navegador corta tras un silencio; se reengancha hasta que la persona pulse parar.
   const keepOpen = useRef(false);
-
-  useEffect(() => {
-    setSupported(!!getSR());
-  }, []);
 
   const start = useCallback((bcp47 = "es-ES", abierta = false) => {
     const SR = getSR();
@@ -297,7 +306,7 @@ export function useSTT() {
     setFinal("");
     setConfidence(0);
 
-    rec.onresult = (e: any) => {
+    rec.onresult = (e) => {
       let finalText = "";
       let interim = "";
       let conf = 0;

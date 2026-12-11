@@ -100,10 +100,12 @@ export default function EvaluacionPage() {
     });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Prefill con el usuario logueado → no volver a pedir datos ni registrarse
-  useEffect(() => {
+  // Prefill con el usuario logueado → no volver a pedir datos ni registrarse (al cambiar el usuario, durante el render).
+  const [usuarioRellenado, setUsuarioRellenado] = useState<typeof user | undefined>(undefined);
+  if (user !== usuarioRellenado) {
+    setUsuarioRellenado(user);
     if (user) setPerson((p) => ({ ...p, name: p.name || user.name || "", email: p.email || user.email || "", phone: p.phone || user.phone || "" }));
-  }, [user]);
+  }
 
   // ---- Verificación de identidad (proctoring + cotejo facial) — solo CERTIFICACIÓN ----
   const isCert = testType === "cert";
@@ -853,21 +855,22 @@ export default function EvaluacionPage() {
 function ListenView({ q, selected, onSelect }: { q: ListenQuestion; selected: number | undefined; onSelect: (i: number) => void }) {
   const { t } = useI18n();
   const { speak, speaking, stop, pause, resume } = useTTS();
-  const [paused, setPaused] = useState(false);
+  // Al terminar el audio deja de estar en pausa (pausado solo cuenta mientras suena).
+  const [pausado, setPaused] = useState(false);
+  const paused = pausado && speaking;
 
   useEffect(() => {
-    const id = setTimeout(() => speak(q.audio, "es-ES"), 350);
+    const id = setTimeout(() => {
+      setPaused(false);
+      speak(q.audio, "es-ES");
+    }, 350);
     return () => clearTimeout(id);
   }, [q.audio, speak]);
-
-  // Al terminar el audio, restablecer el estado de pausa
-  useEffect(() => {
-    if (!speaking) setPaused(false);
-  }, [speaking]);
 
   const playPause = () => {
     if (typeof window === "undefined") return;
     if (!speaking) {
+      setPaused(false);
       speak(q.audio, "es-ES");
     } else if (paused) {
       resume();

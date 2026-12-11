@@ -7,6 +7,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/useAuth";
+import { useDelNavegador } from "@/lib/navegador";
 import { OBJECTIVES } from "@/lib/adaptive";
 import {
   recommendCourse,
@@ -40,9 +41,15 @@ export default function RecomendacionPage() {
   // Llega desde la entrevista de Orientación con el plan ya decidido: no se vuelve a preguntar.
   const [desdeOrientacion, setDesdeOrientacion] = useState(false);
 
-  useEffect(() => {
-    const qs = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
-    const raw = user?.result?.level || (typeof window !== "undefined" ? localStorage.getItem("cve_level") : null) || qs.get("nivel");
+  // Nivel y plan: del usuario, de lo guardado en el navegador o de la URL (Orientación). Se aplica al cargar y cada vez
+  // que cambia el usuario, durante el render (en el servidor y al hidratar, la URL y lo guardado aún están vacíos).
+  const busqueda = useDelNavegador(() => window.location.search, "");
+  const nivelGuardado = useDelNavegador(() => localStorage.getItem("cve_level"), null);
+  const [aplicado, setAplicado] = useState<{ user: typeof user; busqueda: string; nivelGuardado: string | null } | null>(null);
+  if (!aplicado || aplicado.user !== user || aplicado.busqueda !== busqueda || aplicado.nivelGuardado !== nivelGuardado) {
+    setAplicado({ user, busqueda, nivelGuardado });
+    const qs = new URLSearchParams(busqueda);
+    const raw = user?.result?.level || nivelGuardado || qs.get("nivel");
     setLevel(raw && VALID_LEVELS.includes(raw) ? (raw as Cefr) : raw ? "C1" : null);
     if (user?.profile?.objective) setObjective(user.profile.objective);
     if (qs.get("objetivo")) {
@@ -53,7 +60,7 @@ export default function RecomendacionPage() {
       if (SEDES.some((x) => x.id === qs.get("sede"))) setSedeId(qs.get("sede")!);
       setDesdeOrientacion(true);
     }
-  }, [user]);
+  }
 
   // Si ya lo contestó al registrarse, no se pregunta otra vez (se contrasta igualmente con Zoho).
   useEffect(() => {
@@ -82,15 +89,14 @@ export default function RecomendacionPage() {
   const wWord = (n: number) => (n === 1 ? t("common.week") : t("common.weeks"));
 
   // Razón localizada: interpola la clave i18n con nivel/curso/semanas
-  const reasonText = useMemo(() => {
-    if (!reco) return "";
-    return t(reco.reasonKey)
-      .replace("{level}", reco.level)
-      .replace("{toLevel}", reco.toLevel ?? "")
-      .replace("{course}", reco.courseName)
-      .replace("{weeks}", String(reco.weeks ?? ""))
-      .replace("{ww}", reco.weeks ? wWord(reco.weeks) : "");
-  }, [reco, lang]);
+  const reasonText = !reco
+    ? ""
+    : t(reco.reasonKey)
+        .replace("{level}", reco.level)
+        .replace("{toLevel}", reco.toLevel ?? "")
+        .replace("{course}", reco.courseName)
+        .replace("{weeks}", String(reco.weeks ?? ""))
+        .replace("{ww}", reco.weeks ? wWord(reco.weeks) : "");
 
   function chooseObjective(id: string) {
     setObjective(id);

@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { tDe } from "./i18nTextos";
+import { useDelNavegador } from "./navegador";
 
 export type Lang = "es" | "en" | "ar" | "zh" | "sv" | "fr" | "pt" | "de" | "it" | "ru" | "ja" | "hi" | "ko";
 
@@ -25,12 +26,10 @@ type Ctx = { lang: Lang; setLang: (l: Lang) => void; t: (key: string) => string;
 const I18nCtx = createContext<Ctx | null>(null);
 
 export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<Lang>("es");
-
-  useEffect(() => {
-    const saved = (typeof window !== "undefined" && localStorage.getItem("cve_lang")) as Lang | null;
-    if (saved && LANGS.some((l) => l.code === saved)) setLangState(saved);
-  }, []);
+  // El idioma guardado se lee del navegador (en el servidor y al hidratar, español); el que se elige aquí manda.
+  const guardado = useDelNavegador(() => localStorage.getItem("cve_lang"), null);
+  const [elegido, setElegido] = useState<Lang | null>(null);
+  const lang: Lang = elegido ?? (LANGS.some((l) => l.code === guardado) ? (guardado as Lang) : "es");
 
   const dir = LANGS.find((l) => l.code === lang)?.dir ?? "ltr";
 
@@ -42,7 +41,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   }, [lang, dir]);
 
   const setLang = (l: Lang) => {
-    setLangState(l);
+    setElegido(l);
     if (typeof window !== "undefined") localStorage.setItem("cve_lang", l);
   };
 

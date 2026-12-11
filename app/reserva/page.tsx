@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/useAuth";
 import { getCourse, SEDES } from "@/lib/courses";
+import { useDelNavegador } from "@/lib/navegador";
 
 type Reserva = {
   courseId: string;
@@ -38,18 +39,18 @@ export default function ReservaPage() {
   const { user } = useAuth();
   const router = useRouter();
 
-  const [r, setR] = useState<Reserva | null>(null);
+  const reservaGuardada = useDelNavegador(() => localStorage.getItem("cve_reserva"), null);
+  const r = useMemo<Reserva | null>(() => {
+    try {
+      return reservaGuardada ? JSON.parse(reservaGuardada) : null;
+    } catch {
+      return null;
+    }
+  }, [reservaGuardada]);
   const [startIdx, setStartIdx] = useState(0);
   const [alojamiento, setAlojamiento] = useState(false);
   const [paying, setPaying] = useState(false);
   const [err, setErr] = useState(false);
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem("cve_reserva");
-      if (raw) setR(JSON.parse(raw));
-    } catch {}
-  }, []);
 
   const mondays = useMemo(() => nextMondays(8), []);
   const sede = SEDES.find((s) => s.id === r?.sedeId);

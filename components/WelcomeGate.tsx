@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useI18n, LANGS, type Lang } from "@/lib/i18n";
 import { Logo } from "./Logo";
+import { useDelNavegador } from "@/lib/navegador";
 
 // Idiomas del portal de entrada (los que tienen vídeo de bienvenida)
 const GATE_LANGS: Lang[] = ["es", "en", "fr", "it", "zh", "ar", "ru"];
@@ -15,13 +16,12 @@ const VIDEO_LANGS = new Set<Lang>(GATE_LANGS);
  */
 export function WelcomeGate() {
   const { t, setLang, lang } = useI18n();
-  const [show, setShow] = useState(false);
+  // Se muestra una vez: en el servidor y al hidratar cuenta como ya visto, así no aparece y desaparece.
+  const yaVisto = useDelNavegador(() => !!localStorage.getItem("cve_welcomed"), true);
+  const [cerrado, setCerrado] = useState(false);
+  const show = !yaVisto && !cerrado;
   const [step, setStep] = useState<"lang" | "video">("lang");
   const videoRef = useRef<HTMLVideoElement>(null);
-
-  useEffect(() => {
-    if (typeof window !== "undefined" && !localStorage.getItem("cve_welcomed")) setShow(true);
-  }, []);
 
   // Al entrar al paso de vídeo intentamos reproducir con sonido; si el navegador
   // lo bloquea, silenciamos y reintentamos (autoplay silenciado siempre permitido).
@@ -48,7 +48,7 @@ export function WelcomeGate() {
       /* el elemento ya no existe */
     }
     if (typeof window !== "undefined") localStorage.setItem("cve_welcomed", "1");
-    setShow(false);
+    setCerrado(true);
   };
   if (!show) return null;
 

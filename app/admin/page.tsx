@@ -100,7 +100,9 @@ function UsersPanel({ isSuper }: { isSuper: boolean }) {
     const r = await fetch("/api/admin/users").then((x) => x.json());
     setUsers(r.users ?? []);
   }, []);
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    fetch("/api/admin/users").then((x) => x.json()).then((r) => setUsers(r.users ?? []), () => {});
+  }, []);
 
   const resetPw = async (id: string) => {
     const r = await fetch("/api/admin/reset-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: id }) }).then((x) => x.json());

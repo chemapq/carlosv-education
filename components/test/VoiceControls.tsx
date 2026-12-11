@@ -16,20 +16,26 @@ export function Mic({
   const { supported, listening, transcript, final, confidence, start, stop } = useSTT();
   // Lo que ha dicho el propio alumno se repite con la voz del navegador: no se manda a ElevenLabs.
   const tts = useTTS({ soloNavegador: true });
-  const [lastRecorded, setLastRecorded] = useState("");
   const cb = useRef(onText);
-  cb.current = onText;
   const confRef = useRef(confidence);
-  confRef.current = confidence;
+  useEffect(() => {
+    cb.current = onText;
+    confRef.current = confidence;
+  });
+
+  // Confirmación persistente de que el micro captó: el último texto confirmado (se actualiza durante el render).
+  const [lastRecorded, setLastRecorded] = useState("");
+  const [finalVisto, setFinalVisto] = useState(final);
+  if (final !== finalVisto) {
+    setFinalVisto(final);
+    if (final) setLastRecorded(final);
+  }
 
   // Emite SOLO el texto confirmado, una vez por enunciado. Antes emitía en cada
   // resultado parcial de la Web Speech API → con consumidores que acumulan, el
   // texto salía duplicado/triplicado.
   useEffect(() => {
-    if (final) {
-      cb.current(final, confRef.current);
-      setLastRecorded(final); // confirmación persistente de que el micro captó
-    }
+    if (final) cb.current(final, confRef.current);
   }, [final]);
 
   if (!supported) {
