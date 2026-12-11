@@ -78,7 +78,7 @@ const PRESUPUESTO = 990001; // «ID presupuesto» de prueba
   // 3. Lo que quedó en Zoho.
   const ids = Object.fromEntries((await query(`select nombre, id_zoho from g_personas where programa_id = $1`, [p.id])).map((r) => [r.nombre, r.id_zoho]));
   console.log("IDs en Zoho:", JSON.stringify(ids));
-  const ver = ["First_Name", "Last_Name", "Email", "Presupuestos", "ID_presupuesto_grupo", "Canal", "Tutor", "Escaneado_de_pasaporte", "Lead_Source", "Tag"];
+  const ver = ["First_Name", "Last_Name", "Email", "Presupuestos", "ID_presupuesto_grupo", "Canal", "Escaneado_de_pasaporte", "Lead_Source", "Tag"];
   for (const [nombre, id] of Object.entries(ids)) {
     if (!id) continue;
     const r = await leer(c, "Contacts", id as string, ver);
