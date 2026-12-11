@@ -84,11 +84,14 @@ alter table g_programas add column if not exists zoho_presupuesto bigint;
 alter table g_personas add column if not exists id_zoho text;
 alter table g_personas add column if not exists zoho_estado text;
 -- Cada cobro del gestor ↔ su registro en Cobros (no se duplica al reintentar).
+-- La fila se apunta ANTES de crear el cobro en Zoho, con id_zoho vacío («enviando»), y se completa después.
+-- Una fila sin id_zoho = el envío se cortó a medias: antes de crear otro, se busca en Zoho (lib/grupos/zoho.ts).
 create table if not exists g_zoho_cobros (
   pago_id    text primary key,
-  id_zoho    text not null,
+  id_zoho    text,
   created_at timestamptz not null default now()
 );
+alter table g_zoho_cobros alter column id_zoho drop not null;
 -- Cola de envíos a Zoho: solo «qué» enviar (tipo + id); los datos se leen al enviar, así nunca se manda
 -- algo viejo y no guarda datos personales. Uno pendiente por elemento.
 create table if not exists g_zoho_cola (

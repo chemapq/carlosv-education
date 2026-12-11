@@ -7,8 +7,8 @@
 //   Participante  → Persona (Contacts) con Presupuestos (lookup), ID_presupuesto_grupo y Canal = B2B.
 //                   Pasaporte y normas validados → Escaneado_de_pasaporte / Normas_Firmadas = true (solo se
 //                   marcan, nunca se desmarcan; provisional: por el nombre del requisito).
-//   Familia       → Persona (con el nombre y email de su cuenta) y Tutor del participante (si el filtro de
-//                   ese campo en Zoho lo admite; si no, una nota en el participante).
+//   Familia       → Persona (con el nombre y email de su cuenta) y una nota en el participante (no se usa
+//                   el campo Tutor: ver anotarFamilia).
 //   Profesor y directivo → Persona, con una nota del viaje (falta decidir con Paco si van al presupuesto).
 //   Baja          → se quita el presupuesto actual de la Persona (solo si es el de este viaje),
 //                   etiqueta «Baja grupo» y nota con el viaje (provisional, a confirmar con Paco).
@@ -126,7 +126,7 @@ export async function sincronizarPrograma(pid: string): Promise<ResultadoGrupo> 
   const personas = await query(`select id from g_personas where programa_id = $1 and (activo or id_zoho is not null)`, [pid]);
   const pagos = await query(
     `select pg.id from pagos pg where pg.producto = 'grupo_plazo' and pg.estado = 'pagado' and pg.detalle->>'programa' = $1
-       and not exists (select 1 from g_zoho_cobros z where z.pago_id = pg.id)`,
+       and not exists (select 1 from g_zoho_cobros z where z.pago_id = pg.id and z.id_zoho is not null)`,
     [pid]
   );
   for (const x of personas) await meterEnCola("persona", x.id);
@@ -203,18 +203,12 @@ async function camposDelViaje(x: Fila, quoteId: string, numero: number): Promise
 }
 
 /**
- * La familia como Tutor del participante, en una escritura aparte: el lookup Tutor tiene en Zoho un filtro
- * («Alumnos por tutor») que una familia puede no cumplir (probado en el sandbox el 11/12/2026; el filtro no se
- * puede leer por API). Si Zoho lo rechaza por el filtro, queda una nota en el participante y no se reintenta.
+ * La familia queda como nota en el participante, no en el lookup Tutor: en Zoho ese campo solo admite Personas
+ * con la casilla Tutor_legal, que no está en uso, y ninguna de las 94.172 Personas de producción tiene Tutor
+ * (revisado el 11/12/2026). Decisión: basta con la nota.
  */
-async function ponerTutor(c: Config, participante: string, familia: string, nombreFamilia: string, viaje: string) {
-  try {
-    await guardar(c, "PUT", PERSONAS, { id: participante, Tutor: { id: familia } });
-  } catch (e) {
-    if (!(e instanceof ErrorZoho) || !String(e.message).includes("FILTER_CRITERIA_NOT_SATISFIED")) throw e;
-    console.warn("[zoho-grupos] Tutor rechazado por el filtro del lookup: se deja en una nota", JSON.stringify({ participante, familia }));
-    await nota(c, PERSONAS, participante, `Gestor de grupos: familia`, `Familia (viaje «${viaje}»): ${nombreFamilia}, Persona ${familia}. No se pudo poner como Tutor (filtro del campo en Zoho).`);
-  }
+async function anotarFamilia(c: Config, participante: string, familia: string, nombreFamilia: string, viaje: string) {
+  await nota(c, PERSONAS, participante, `Gestor de grupos: familia`, `Familia (viaje «${viaje}»): ${nombreFamilia}, Persona ${familia}.`);
 }
 
 const hoy = () => new Date().toISOString().slice(0, 10);
@@ -266,17 +260,17 @@ export async function sincronizarPersona(id: string): Promise<ResultadoGrupo> {
       `${PAPEL[x.rol]} del viaje «${x.programa_nombre}» (ID presupuesto ${numero}). ${vuelve ? "Vuelve al viaje" : "Alta"} el ${hoy()}.`);
 
   if (x.rol === "participante" && x.email) await marcarCanal(x.email, "B2B", String(numero)); // su propio email: la web no le ofrece cursos ni pago
-  // La familia es el Tutor del participante. Se pone una vez: al llegar a Zoho el último de los dos.
+  // La familia, como nota en el participante. Se pone una vez: al llegar a Zoho el último de los dos.
   if (primeraVez && x.rol === "participante") {
     const [f] = await query(
       `select f.id_zoho, u.name from g_personas f left join users u on u.id = f.user_id where f.participante_id = $1 and f.rol = 'familia' and f.activo and f.id_zoho is not null limit 1`,
       [x.id]
     );
-    if (f) await ponerTutor(c, contacto, f.id_zoho, f.name ?? "", x.programa_nombre);
+    if (f) await anotarFamilia(c, contacto, f.id_zoho, f.name ?? "", x.programa_nombre);
   }
   if (primeraVez && x.rol === "familia" && x.participante_id) {
     const [p] = await query(`select id_zoho from g_personas where id = $1`, [x.participante_id]);
-    if (p?.id_zoho) await ponerTutor(c, p.id_zoho, contacto, nombre, x.programa_nombre);
+    if (p?.id_zoho) await anotarFamilia(c, p.id_zoho, contacto, nombre, x.programa_nombre);
   }
   return { accion, id: contacto };
 }
@@ -299,14 +293,29 @@ async function baja(c: Config, x: Fila, numero: number): Promise<ResultadoGrupo>
 
 // ---------------- Cobros ----------------
 
-/** Un pago cobrado de un plazo → registro en Cobros (una sola vez). */
+/**
+ * Un pago cobrado de un plazo → registro en Cobros (una sola vez).
+ * Dos pasos para no duplicarlo si el servidor cae (o Zoho no contesta) entre crear el cobro y apuntarlo:
+ * 1) se apunta «enviando» en g_zoho_cobros, 2) se crea en Zoho, 3) se guarda su ID. Si el siguiente intento
+ * encuentra un «enviando» sin ID, busca antes en los últimos cobros de Zoho el que lleva «Ref. <pago>» en Obs
+ * (leídos de la lista, no del buscador, que tarda en ver lo recién creado) y, si está, se queda con ese.
+ */
 export async function sincronizarPago(pagoId: string): Promise<ResultadoGrupo> {
   const c = config();
   if (!c) return { accion: "desactivado" };
   const [pg] = await query(`select * from pagos where id = $1`, [pagoId]);
   if (!pg || pg.producto !== "grupo_plazo" || pg.estado !== "pagado") return { accion: "no_aplica" };
   const [hecho] = await query(`select id_zoho from g_zoho_cobros where pago_id = $1`, [pagoId]);
-  if (hecho) return { accion: "ya_enviado", id: hecho.id_zoho };
+  if (hecho?.id_zoho) return { accion: "ya_enviado", id: hecho.id_zoho };
+  if (hecho) {
+    // Se cortó a medias: puede que Zoho ya lo tenga.
+    const ref = `Ref. ${pagoId}`;
+    const previo = (await recientes(c, COBROS, ["Obs"])).find((r) => String(r.Obs ?? "").split("\n").includes(ref));
+    if (previo) {
+      await query(`update g_zoho_cobros set id_zoho = $2 where pago_id = $1`, [pagoId, previo.id]);
+      return { accion: "cobro_recuperado", id: previo.id };
+    }
+  }
   const d = (pg.detalle ?? {}) as { participante?: string; plazo?: number | string; nota?: string };
   if (!d.participante) return { accion: "no_aplica" };
 
@@ -320,6 +329,7 @@ export async function sincronizarPago(pagoId: string): Promise<ResultadoGrupo> {
   }
   const [pl] = await query(`select concepto from g_plazos where id = $1`, [Number(d.plazo)]);
   const fecha = (pg.pagado_at instanceof Date ? pg.pagado_at.toISOString() : String(pg.pagado_at ?? hoy())).slice(0, 10);
+  await query(`insert into g_zoho_cobros (pago_id) values ($1) on conflict do nothing`, [pagoId]); // «enviando»
   const id = await guardar(c, "POST", COBROS, {
     Presupuesto: { id: x.quote_id },
     Nombre_de_Participante: { id: x.id_zoho },
@@ -329,7 +339,7 @@ export async function sincronizarPago(pagoId: string): Promise<ResultadoGrupo> {
     Forma_de_pago_Cobros: pg.pasarela === "paypal" ? "PayPal" : "Manual",
     Obs: [`${x.programa_nombre}${pl ? ` · ${pl.concepto}` : ""}`, `Ref. ${pg.id}`, d.nota ? `Nota: ${d.nota}` : ""].filter(Boolean).join("\n"),
   });
-  await query(`insert into g_zoho_cobros (pago_id, id_zoho) values ($1, $2) on conflict do nothing`, [pagoId, id]);
+  await query(`update g_zoho_cobros set id_zoho = $2 where pago_id = $1`, [pagoId, id]);
   return { accion: "cobro_creado", id };
 }
 

@@ -48,6 +48,7 @@ usarFetchDePrueba((async (input: RequestInfo | URL, init?: RequestInit) => {
     return r.length ? Response.json({ data: r, info: { more_records: false } }) : new Response(null, { status: 204 });
   }
   if (accion === "Notes" || accion === "actions") return Response.json({ data: [{ status: "success", details: { id: "N" } }] });
+  if (method === "GET" && !id) return Response.json({ data: tabla, info: { more_records: false } }); // lista
   if (method === "GET") {
     const r = tabla.find((x) => x.id === id);
     return r ? Response.json({ data: [r] }) : new Response(null, { status: 204 });
@@ -125,14 +126,15 @@ const idZoho = async (id: string) => (await query(`select id_zoho from g_persona
   // Notas: una por alta.
   assert.equal(log.filter((l) => l.ruta.endsWith("/Notes")).length, 3);
 
-  // La familia de Lucía se registra: Persona con su nombre y email (no se confunde con C9) y Tutor de Lucía.
+  // La familia de Lucía se registra: Persona con su nombre y email (no se confunde con C9) y nota en Lucía.
   const u = await createUser({ email: "familia@x.com", name: "Carmen Gómez", role: "grupo", salt: "s", hash: "h", consent: true });
   await vincular(lucia.familia!.persona.id, u.id);
   await procesarColaGrupos();
   const fam = await idZoho(lucia.familia!.persona.id);
   assert.ok(fam && fam !== "1009");
   assert.equal(de("Contacts", fam).Last_Name, "Gómez");
-  assert.deepEqual(de("Contacts", "1001").Tutor, { id: fam });
+  assert.equal(de("Contacts", "1001").Tutor, undefined);
+  assert.ok(log.some((l) => l.ruta === "Contacts/1001/Notes" && JSON.stringify(l.body).includes(fam)));
 
   // Pasaporte validado → casilla en su Persona.
   const req = await anadirRequisito(p.id, { nombre: "Pasaporte" });
@@ -155,6 +157,23 @@ const idZoho = async (id: string) => (await query(`select id_zoho from g_persona
   await query(`insert into g_zoho_cola (tipo, ref) values ('pago', $1)`, [pago]);
   await procesarColaGrupos();
   assert.equal(zoho.Cobros.length, 1, "no se duplica");
+
+  // El servidor cayó tras crear el cobro en Zoho y antes de apuntar su ID: se recupera, no se crea otro.
+  const pago2 = await pagoManual(p.id, marco.persona.id, pl.id, 50, null, "CVE");
+  const cobrosAntes = zoho.Cobros.length;
+  zoho.Cobros.push({ id: "5555", Obs: `Madrid 2027 · Reserva\nRef. ${pago2}` }); // lo que llegó a Zoho
+  await query(`insert into g_zoho_cobros (pago_id) values ($1)`, [pago2]); // «enviando», sin ID
+  await procesarColaGrupos();
+  assert.equal(zoho.Cobros.length, cobrosAntes + 1, "no se crea un segundo cobro");
+  assert.equal((await query(`select id_zoho from g_zoho_cobros where pago_id = $1`, [pago2]))[0].id_zoho, "5555");
+  // Se cortó antes de llegar a Zoho: se crea normalmente.
+  const pago3 = await pagoManual(p.id, marco.persona.id, pl.id, 20, null, "CVE");
+  await query(`delete from g_zoho_cola where ref = $1`, [pago3]);
+  await query(`insert into g_zoho_cobros (pago_id) values ($1)`, [pago3]);
+  await query(`insert into g_zoho_cola (tipo, ref) values ('pago', $1)`, [pago3]);
+  await procesarColaGrupos();
+  assert.equal(zoho.Cobros.length, cobrosAntes + 2);
+  assert.ok((await query(`select id_zoho from g_zoho_cobros where pago_id = $1`, [pago3]))[0].id_zoho);
 
   // Zoho caído: queda pendiente y se reintenta.
   caido = true;
@@ -182,7 +201,7 @@ const idZoho = async (id: string) => (await query(`select id_zoho from g_persona
   await procesarColaGrupos();
   assert.equal(de("Contacts", "1001").Escaneado_de_pasaporte, true);
 
-  // Tutor rechazado por el filtro de Zoho: el participante queda bien y la familia va en una nota.
+  // Aunque Zoho tenga el filtro en Tutor, no se intenta: la familia va en una nota.
   tutorConFiltro = true;
   const pablo = await anadirPersona(p.id, { rol: "participante", nombre: "Pablo Sanz Gil", menor: true });
   const u2 = await createUser({ email: "sanz@x.com", name: "Elena Gil", role: "grupo", salt: "s", hash: "h", consent: true });
