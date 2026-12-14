@@ -390,6 +390,7 @@ export async function procesarColaGrupos(limite = 50): Promise<{ enviados: numbe
   }
   enMarcha = true;
   try {
+    await asegurarEsquema(); // la cola puede revisarse antes de que nadie haya usado el gestor
     for (let vuelta = 0; vuelta < 5; vuelta++) {
       otraVuelta = false;
       const filas = await query<{ id: number; tipo: TipoEnvio; ref: string; intentos: number; marca: string }>(
@@ -442,7 +443,8 @@ export async function estadoZohoPrograma(pid: string) {
 let programada = false;
 /** Revisa la cola cada minuto (un solo proceso por contenedor). */
 export function programarColaGrupos() {
-  if (programada || !zohoActivo()) return;
+  // Sin el gestor (GRUPOS_ACTIVO=1) no existen las tablas g_*: no hay cola que revisar.
+  if (programada || !zohoActivo() || process.env.GRUPOS_ACTIVO !== "1") return;
   programada = true;
   setInterval(() => void procesarColaGrupos().catch((e) => console.error("[zoho-grupos] cola", String(e))), 60_000).unref?.();
 }
