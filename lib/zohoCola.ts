@@ -127,6 +127,9 @@ let programada = false;
 export function programarReintentosZoho() {
   if (programada || !zohoActivo()) return;
   programada = true;
-  const ejecutar = () => procesarPendientes().catch((e) => console.error("[zoho] fallo al procesar la cola", String(e)));
+  const ejecutar = () =>
+    procesarPendientes()
+      .then(() => import("./zohoTest").then((m) => m.procesarTestsZoho())) // resultados del test (después de los datos)
+      .catch((e) => console.error("[zoho] fallo al procesar la cola", String(e)));
   setInterval(ejecutar, 60_000).unref?.();
 }

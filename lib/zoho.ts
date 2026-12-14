@@ -13,8 +13,9 @@
 //   2. Teléfono + (nombre o fecha de nacimiento)               → posible: no se toca su ficha.
 //   3. Nombre y primer apellido + fecha de nacimiento exactas    → posible: no se toca su ficha.
 //   Varias fichas encajan en el paso 1                           → posible: no se toca ninguna.
-// «Posible»: se crea un lead nuevo con la etiqueta «Posible duplicado» y en la descripción con qué
-// ficha coincide, para que un comercial lo revise y fusione (opción B).
+// «Posible»: se crea un lead nuevo con la etiqueta «Posible Duplicado» (una sola etiqueta para todos:
+// Zoho admite 100 y de 25 caracteres) y en la descripción con qué ficha coincide: «Posible duplicado de
+// la Persona 123… (mismo teléfono)». Un comercial lo revisa y fusiona (opción B; Carlos V, 14/12/2026).
 // Si nada encaja, se crea un lead nuevo sin etiqueta.
 //
 // Personas (actualizada o posible): con ID_presupuesto_grupo relleno y Canal distinto de B2C viene
@@ -26,12 +27,17 @@
 // va con Canal B2B y en la descripción el grupo y su presupuesto; un lead que ya existe recibe Canal B2B
 // solo si lo tenía vacío. En la web queda como B2B (sin cursos ni pago), con el presupuesto del programa.
 //
-// No se escribe el nivel del test ni el consentimiento comercial (Acepta_recibir_info_comercial):
-// ese consentimiento solo lo da la persona.
+// «¿Vienes con un grupo o agencia?» = sí → el lead nuevo va con Canal B2B (Carlos V, 14/12/2026); un lead
+// que ya existe, solo si lo tenía vacío. La web sigue igual (lo que dice el alumno no lo convierte en B2B allí).
+//
+// El resultado del test va al subformulario del test de nivel de la ficha (lib/zohoTest.ts): aquí se
+// recuerda qué ficha es la de cada email (tabla zoho_fichas).
+// No se escribe el consentimiento comercial (Acepta_recibir_info_comercial): solo lo da la persona.
 // Sin ZOHO_CRM_CLIENT_ID / _SECRET / _REFRESH_TOKEN no hace nada (desarrollo, tests, QA).
 // ============================================================
 
 import { marcarCanal } from "./api-v1";
+import { query } from "./pg";
 
 export type DatosEvaluador = {
   email: string;
@@ -43,6 +49,8 @@ export type DatosEvaluador = {
   pais?: string | null; // residencia, nombre en español
   nacionalidad?: string | null; // nombre en español
   campana?: string | null; // utm_campaign
+  con_grupo?: boolean | null; // contestó que viene con un grupo o agencia
+  acepta_tc?: boolean | null; // aceptó la privacidad y la evaluación con IA y voz (obligatorio para dejar datos)
   grupo?: { codigo: string; nombre: string; colegio: string; presupuesto: string | null } | null; // enlace del grupo
 };
 
@@ -63,7 +71,12 @@ export type Registro = Record<string, unknown> & { id: string };
 const SEXO_ZOHO: Record<string, string> = { mujer: "Femenino", hombre: "Masculino", no_indica: "Prefiero no decir" };
 export const ORIGEN_LEAD = "App Carlos V Education"; // Lead_Source de los leads que crea el evaluador
 // Desplegables: solo se envía el valor si existe en Zoho (p. ej. «Chequia» no está en su lista de países).
-const DESPLEGABLES = ["Sexo", "Pais_actual", "Nacionalidad", "Lead_Source", "Canal"];
+export const DESPLEGABLES = [
+  "Sexo", "Pais_actual", "Nacionalidad", "Pais_de_origen", "Lead_Source", "Canal",
+  // Subformulario del test de nivel (lib/zohoTest.ts)
+  "Idioma", "Tipo_de_entrada", "Estado_Correccion", "Nivel_idioma_global", "Nivel_Intermedio_Adjudicado",
+  "Nivel_Gramatica", "Nivel_Lectora", "Nivel_Auditiva", "Nivel_Expresion_Escrita", "Nivel_Expresion_Oral",
+];
 
 /** Campos de Zoho a partir de lo que dejó en el evaluador. Solo los que tienen valor: nunca borra lo que ya hay. */
 export function camposZoho(d: DatosEvaluador, modulo: "personas" | "leads"): Record<string, unknown> {
@@ -78,7 +91,9 @@ export function camposZoho(d: DatosEvaluador, modulo: "personas" | "leads"): Rec
     Sexo: d.sexo ? SEXO_ZOHO[d.sexo] : null,
     Pais_actual: d.pais,
     Nacionalidad: d.nacionalidad,
+    Pais_de_origen: d.nacionalidad, // el listado de campos de Carlos V lleva «País origen» a este campo
     Nombre_de_Campa_a: d.campana,
+    Aceptacion_T_C: d.acepta_tc ? true : null,
   };
   return Object.fromEntries(Object.entries(f).filter(([, v]) => !vacio(v)));
 }
@@ -241,7 +256,8 @@ export async function nota(c: Config, modulo: string, id: string, titulo: string
 
 // ---------------- Reglas ----------------
 
-const vacio = (v: unknown) => v === null || v === undefined || (typeof v === "string" && !v.trim());
+// false también cuenta como vacío (casillas sin marcar, p. ej. Aceptacion_T_C).
+const vacio = (v: unknown) => v === null || v === undefined || v === false || (typeof v === "string" && !v.trim());
 
 /** Persona que viene con un grupo: ID_presupuesto_grupo relleno y Canal distinto de B2C (también si Canal está vacío). */
 export function vieneConGrupo(persona: Record<string, unknown>): boolean {
@@ -285,7 +301,15 @@ type Encontrado = { modulo: Modulo; registro: Registro; por: Coincidencia["por"]
  */
 async function identificar(c: Config, d: DatosEvaluador): Promise<{ segura: Encontrado | null; posibles: Encontrado[] }> {
   // Además de lo que sirve para identificar, lo que se podría completar (para saber qué está vacío).
-  const campos = (m: Modulo) => ["Email", "First_Name", "Last_Name", "Phone", m.fecha, "Sexo", "Pais_actual", "Nacionalidad", "Nombre_de_Campa_a", ...m.extra];
+  const campos = (m: Modulo) => ["Email", "First_Name", "Last_Name", "Phone", m.fecha, "Sexo", "Pais_actual", "Nacionalidad", "Pais_de_origen", "Nombre_de_Campa_a", "Aceptacion_T_C", ...m.extra];
+
+  // 0. La ficha que se usó la última vez para este email (zoho_fichas): Zoho tarda en indexar las fichas
+  //    nuevas, y sin esto el resultado del test, segundos después del inicio, no encontraba el lead recién creado.
+  const [ultima] = await query<{ modulo: string; id: string }>(`select modulo, id from zoho_fichas where email = $1`, [d.email]);
+  const mu = MODULOS.find((m) => m.api === ultima?.modulo);
+  const reciente = mu ? await leer(c, mu.api, ultima!.id, campos(mu)) : null;
+  if (mu && reciente && normalizar(reciente.Email) === normalizar(d.email) && nombreCoincide(d, reciente) && fechaCompatible(d, reciente, mu.fecha))
+    return { segura: { modulo: mu, registro: reciente, por: "email" }, posibles: [] };
 
   // 1. Email (un padre puede usar el mismo para varios hijos: se confirma con nombre y fecha).
   for (const m of MODULOS) {
@@ -320,8 +344,19 @@ export const soloVacios = (campos: Record<string, unknown>, registro: Record<str
   Object.fromEntries(Object.entries(campos).filter(([k]) => vacio(registro[k])));
 
 const sinEmail = ({ Email: _e, ...resto }: Record<string, unknown>) => (void _e, resto); // el email es la clave de búsqueda: no se toca
-export const ETIQUETA_REVISION = "Posible duplicado";
+export const ETIQUETA_REVISION = "Posible Duplicado";
 const POR: Record<Coincidencia["por"], string> = { email: "mismo email", telefono: "mismo teléfono", nombre_y_fecha: "mismo nombre y fecha de nacimiento" };
+/** Línea de la descripción: «Posible duplicado de la Persona 123 (mismo teléfono)». */
+export const textoDuplicado = (c: Coincidencia) => `Posible duplicado ${c.modulo === "Personas" ? "de la Persona" : "del Lead"} ${c.id} (${POR[c.por]})`;
+
+/** Recuerda la ficha de Zoho de un email: ahí irán sus resultados del test (lib/zohoTest.ts). */
+async function recordarFicha(email: string, modulo: string, id: string) {
+  await query(
+    `insert into zoho_fichas (email, modulo, id) values ($1, $2, $3)
+     on conflict (email) do update set modulo = excluded.modulo, id = excluded.id, updated_at = now()`,
+    [email, modulo, id]
+  );
+}
 
 /** Línea de la descripción del lead que llega con el enlace de un grupo. */
 export const textoGrupo = (g: NonNullable<DatosEvaluador["grupo"]>) =>
@@ -342,10 +377,11 @@ export async function sincronizarConZoho(d: DatosEvaluador): Promise<ResultadoZo
   if (segura) {
     const { modulo, registro } = segura;
     const base = soloVacios(camposZoho(datos, modulo.nombre === "Personas" ? "personas" : "leads"), registro);
-    // Enlace del grupo en un lead que ya existe: Canal B2B solo si no tenía.
-    if (d.grupo && modulo.nombre === "Leads" && vacio(registro[CAMPO_CANAL])) base[CAMPO_CANAL] = "B2B";
+    // Viene con un grupo (enlace o respuesta) y es un lead que ya existe: Canal B2B solo si no tenía.
+    if ((d.grupo || d.con_grupo) && modulo.nombre === "Leads" && vacio(registro[CAMPO_CANAL])) base[CAMPO_CANAL] = "B2B";
     const cambios = sinEmail(await soloValoresValidos(c, modulo.api, base));
     if (Object.keys(cambios).length) await guardar(c, "PUT", modulo.api, { id: registro.id, ...cambios });
+    await recordarFicha(email, modulo.api, registro.id);
     if (modulo.nombre === "Leads") {
       if (d.grupo) await marcarCanal(email, "B2B", d.grupo.presupuesto);
       return { accion: "lead_actualizado", id: registro.id };
@@ -361,7 +397,7 @@ export async function sincronizarConZoho(d: DatosEvaluador): Promise<ResultadoZo
   const nuevo: Record<string, unknown> = await soloValoresValidos(c, LEADS, {
     ...camposZoho(datos, "leads"),
     Lead_Source: ORIGEN_LEAD,
-    ...(d.grupo ? { [CAMPO_CANAL]: "B2B" } : {}),
+    ...(d.grupo || d.con_grupo ? { [CAMPO_CANAL]: "B2B" } : {}),
   });
   // Last_Name es obligatorio en Zoho: si no lo dio, el nombre o la parte local del email.
   if (vacio(nuevo.Last_Name)) nuevo.Last_Name = (d.nombre?.trim() || email.split("@")[0]).slice(0, 80);
@@ -369,13 +405,11 @@ export async function sincronizarConZoho(d: DatosEvaluador): Promise<ResultadoZo
   if (d.grupo) notas.push(textoGrupo(d.grupo));
   if (posibles.length) {
     nuevo.Tag = [{ name: ETIQUETA_REVISION }];
-    notas.push(
-      "Evaluador de nivel: posible duplicado. Revisar y fusionar si es la misma persona.",
-      ...posibles.slice(0, 10).map((p) => `· ${p.modulo.nombre} ${p.registro.id} (${POR[p.por]})`),
-    );
+    notas.push(...posibles.slice(0, 10).map((p) => textoDuplicado({ modulo: p.modulo.nombre, id: p.registro.id, por: p.por })));
   }
   if (notas.length) nuevo.Description = notas.join("\n");
   const id = await guardar(c, "POST", LEADS, nuevo);
+  await recordarFicha(email, LEADS, id);
   if (d.grupo) await marcarCanal(email, "B2B", d.grupo.presupuesto);
   if (!posibles.length) return { accion: "lead_creado", id };
 

@@ -208,7 +208,8 @@ export async function registrarEvaluacion(e: Evaluacion): Promise<void> {
   const email = e.email?.trim().toLowerCase() || null;
   const idZoho = idZohoValido(e.idZoho) ? e.idZoho : null;
   if (!nivel || (!email && !idZoho)) return;
-  await query(`insert into evaluaciones (email, id_zoho, idioma, nivel, tipo, verificado, detalle) values ($1, $2, $3, $4, $5, $6, $7::jsonb)`, [
+  // El test adaptativo va a Zoho como fila del subformulario del test de nivel (lib/zohoTest.ts).
+  await query(`insert into evaluaciones (email, id_zoho, idioma, nivel, tipo, verificado, detalle, zoho_pendiente) values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)`, [
     email,
     idZoho,
     e.idioma || "Español",
@@ -216,6 +217,7 @@ export async function registrarEvaluacion(e: Evaluacion): Promise<void> {
     e.tipo,
     e.verificado,
     e.detalle ? JSON.stringify(e.detalle) : null,
+    e.tipo === "adaptativo",
   ]);
 }
 

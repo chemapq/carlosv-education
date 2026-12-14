@@ -61,7 +61,7 @@ Autenticación: `Authorization: Bearer <ZOHO_API_KEY>`. Las fotos del proctoring
 
 Además de la API de lectura, cuando alguien deja sus datos en el evaluador (`/api/leads`), se registra (`/api/auth/register`) o cambia sus datos de contacto en el perfil (`/api/profile`; guardar el resultado o la orientación no cuenta), `lib/zoho.ts` la busca en Zoho (primero en Personas, luego en Leads), después de responder al alumno.
 
-El email no basta para identificar: un padre puede usar el mismo para varios hijos, y una persona puede venir con un email nuevo. Por eso se busca en cascada:
+El email no basta para identificar: un padre puede usar el mismo para varios hijos, y una persona puede venir con un email nuevo. Por eso se busca en cascada. Antes, la ficha que se usó la última vez para ese email (tabla `zoho_fichas`), si encajan nombre y fecha: Zoho tarda en indexar las fichas nuevas y, sin esto, el resultado del test (segundos después del inicio) creaba un segundo lead.
 
 | Paso | Búsqueda | Confirmación | Qué se hace |
 | --- | --- | --- | --- |
@@ -72,7 +72,8 @@ El email no basta para identificar: un padre puede usar el mismo para varios hij
 | — | Nada encaja | — | Lead nuevo |
 
 - **Es la persona**: solo se rellenan los campos que la ficha tiene vacíos; un dato que ya existe (teléfono, fecha, país…) no se cambia nunca desde la web, porque el email y el nombre no prueban quién es (11/12/2026, petición de Santiago). Corregir un dato que ya está en Zoho lo hace el comercial. Vale también para los cambios del perfil.
-- **Duda** (opción B): no se toca ninguna ficha. Se crea un lead nuevo con la etiqueta **«Posible duplicado»** y en `Description` las fichas con las que coincide, para que un comercial lo revise y las fusione.
+- **Duda** (opción B): no se toca ninguna ficha. Se crea un lead nuevo con la etiqueta **«Posible Duplicado»** (una sola para todos: Zoho admite 100 etiquetas de 25 caracteres) y en `Description` una línea por ficha con la que coincide: «Posible duplicado de la Persona 1024… (mismo teléfono)» o «… del Lead …». Un comercial lo revisa y las fusiona (acordado con Carlos V el 14/12/2026).
+- **«¿Vienes con un grupo o agencia?» = sí**: el lead nuevo va con `Canal = B2B`; uno que ya existe, solo si lo tenía vacío (Carlos V, 14/12/2026). En la web no cambia: lo que dice el alumno no le quita los cursos ni el pago.
 - **Personas**: si tiene `ID_presupuesto_grupo` relleno **y** `Canal` distinto de B2C (o vacío), viene con un grupo y aquí queda como B2B (sin cursos ni pago). Si no, queda como B2C y se le puede enviar información comercial. Si es solo una posible coincidencia con una Persona de grupo, también queda como B2B, por prudencia.
 
 Campos que se escriben (Personas = `Contacts`; nombres leídos del CRM de Carlos V el 9/12/2026):
@@ -82,11 +83,28 @@ Campos que se escriben (Personas = `Contacts`; nombres leídos del CRM de Carlos
 | Nombre, apellidos, email, teléfono | `First_Name`, `Last_Name`, `Email`, `Phone` | igual |
 | Fecha de nacimiento | `Date_of_Birth` | `Fecha_de_nacimiento` |
 | Sexo (mujer / hombre / no_indica) | `Sexo` (Femenino / Masculino / Prefiero no decir) | igual |
-| País de residencia, nacionalidad | `Pais_actual`, `Nacionalidad` | igual |
+| País de residencia, nacionalidad | `Pais_actual`, `Nacionalidad` y `Pais_de_origen` (el listado de Carlos V lleva ahí el «país de origen») | igual |
+| Aceptó la privacidad y la evaluación con IA y voz (al enviar el resultado del test) | `Aceptacion_T_C` | igual |
 | `utm_campaign` | `Nombre_de_Campa_a` | igual |
 | Origen (solo al crear el lead) | — | `Lead_Source` = «App Carlos V Education» |
 
-Solo se envían campos con valor (nunca se borra lo que ya hay en Zoho), y en los desplegables solo valores que Zoho ya tiene (unos 40 países se escriben distinto y se omiten). No se escriben el nivel del test ni `Acepta_recibir_info_comercial`: ese consentimiento solo lo da la persona. Si Zoho falla, el alumno no lo nota.
+Solo se envían campos con valor (nunca se borra lo que ya hay en Zoho), y en los desplegables solo valores que Zoho ya tiene (unos 40 países se escriben distinto y se omiten). No se escribe `Acepta_recibir_info_comercial`: ese consentimiento solo lo da la persona y el evaluador no lo pregunta. Si Zoho falla, el alumno no lo nota.
+
+**Resultado del test** (`lib/zohoTest.ts`, 14/12/2026, con el listado de campos de Carlos V «Test de nivel – campos para Zoho»). Cada test es una fila del subformulario del test de nivel de la ficha que eligió la cascada de arriba (o la del enlace `?id=`): `Informacion_Test_de_Nivel` en Leads, `Informacion_academica` en Personas (mismos campos). Siempre `Tipo_de_entrada` = «Test de Nivel» e `Idioma` = «Español»; en Personas, además, `Alumno` = true.
+
+| Momento | Campos de la fila | `Estado_Correccion` |
+| --- | --- | --- |
+| Test (gramática, lectura, audición) | `Fecha_test_evaluacion`, `Nivel_Gramatica` / `Aciertos_Gramatica`, `Nivel_Lectora` / `Aciertos_Lectora`, `Nivel_Auditiva` / `Aciertos_Auditiva`, `Nota_Intermedia` (0–10, media de las tres), `Nivel_Intermedio_Adjudicado` (nivel provisional) | En curso |
+| Fase 2 (`/produccion`), misma fila | `Texto_Expresion_Escrita`, `Nivel_Expresion_Escrita` (con varias tareas, el más bajo), `Nivel_Expresion_Oral`, `Precorreccion_IA` (nivel propuesto, comentario de cada tarea y transcripción), `Enlace_Grabacion_Oral` (`URL_PUBLICA/api/docente/audios/<id>`, pide sesión de profesor) | Pendiente revisión humana |
+| Validación del profesor (`/docente`) | `Nivel_idioma_global` (nivel definitivo) y su comentario al final de `Precorreccion_IA` | Completado y validado |
+
+No se rellenan `Profesor_Revisor` (tiene que ser un usuario de Zoho) ni `Area`. Se envía en segundo plano y con reintentos (columnas `zoho_*` de `evaluaciones`): si la ficha todavía no existe (la sincronización está en cola) se espera; si deja de existir, se abandona y queda en el log como `[zoho] test no enviado: revisar a mano`. El test clásico antiguo no se envía.
+
+```sql
+select id, email, zoho_pendiente, zoho_intentos, zoho_error, zoho_modulo, zoho_ficha, zoho_fila from evaluaciones where zoho_pendiente or zoho_error is not null;
+```
+
+**Usuario de las escrituras.** Zoho firma cada cambio con el usuario que generó el refresh token. Carlos V quiere que sea **Sistemas Carlos V** (`sistemas@carlosveducation.com`, superadmin de su Zoho): el Self Client de producción lo tiene que crear y autorizar esa cuenta (Juan Antonio o Paco).
 
 **Reintentos** (`lib/zohoCola.ts`). Si Zoho no responde (red, caída, límite de peticiones, token), el envío se guarda en la tabla `zoho_pendientes` y se reintenta cada minuto con esperas crecientes: 1, 5, 15 y 30 minutos, y luego cada hora, hasta 24 intentos (~1 día). Si llegan datos nuevos de la misma persona mientras hay algo pendiente, se suman al pendiente (mandan los nuevos), para que un reintento antiguo nunca pise datos recientes. Un dato que Zoho rechaza (HTTP 400) no se reintenta. Lo que no sale queda con `estado = 'fallido'` y en el log como `[zoho] envío abandonado: revisar a mano`. Al enviarse, la fila se borra; la purga diaria (`RETENCION_DIAS`) borra lo que quede.
 

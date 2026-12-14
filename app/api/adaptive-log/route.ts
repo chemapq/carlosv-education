@@ -1,7 +1,8 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { query } from "@/lib/pg";
 import { currentUser } from "@/lib/auth";
 import { registrarEvaluacion, updateUser, idZohoValido } from "@/lib/db";
+import { procesarTestsZoho } from "@/lib/zohoTest";
 
 export const runtime = "nodejs";
 
@@ -50,6 +51,7 @@ export async function POST(req: Request) {
       const entry = { level: nivel, type: "adaptive" as const, at: new Date().toISOString() };
       await updateUser(u.id, { result: entry, results: [...(u.results ?? []), entry].slice(-30) });
       await registrarEvaluacion({ email: u.email, nivel, tipo: "adaptativo", verificado: true, detalle: { objetivo: b.objective ?? null, habilidades: skills, respuestas } });
+      after(() => procesarTestsZoho()); // fila del test en su ficha de Zoho (lib/zohoTest.ts)
     }
   } catch (e) {
     console.error("[adaptive-log] no se pudo guardar", JSON.stringify({ email, nivel, error: String(e) }));

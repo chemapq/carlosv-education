@@ -1,7 +1,8 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { query } from "@/lib/pg";
 import { requireRole } from "@/lib/auth";
 import { nivelMcer } from "@/lib/db";
+import { procesarTestsZoho } from "@/lib/zohoTest";
 
 export const runtime = "nodejs";
 
@@ -22,9 +23,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     fecha: new Date().toISOString(),
   };
   const [r] = await query(
-    `update evaluaciones set nivel = $2, updated_at = now(), detalle = jsonb_set(coalesce(detalle, '{}'::jsonb), '{validacion}', $3::jsonb)
+    `update evaluaciones set nivel = $2, updated_at = now(), detalle = jsonb_set(coalesce(detalle, '{}'::jsonb), '{validacion}', $3::jsonb),
+       zoho_pendiente = true, zoho_intentos = 0, zoho_proximo = now(), zoho_error = null
      where id = $1 and detalle->>'fase' = 'produccion' returning id`,
     [id, nivel, JSON.stringify(validacion)]
   );
+  if (r) after(() => procesarTestsZoho()); // nivel definitivo en la fila del test en Zoho
   return r ? NextResponse.json({ ok: true, validacion }) : NextResponse.json({ error: "not_found" }, { status: 404 });
 }

@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { query } from "@/lib/pg";
 import { currentUser } from "@/lib/auth";
 import { idZohoValido, nivelMcer } from "@/lib/db";
@@ -6,6 +6,7 @@ import { TAREAS_ESCRITAS, TAREAS_ORALES } from "@/lib/bancoCV";
 import { corregirEscrita, corregirOral, mediaRubricas, oralComoEscrita } from "@/lib/correccion";
 import { nivelFinal, type Rubrica } from "@/lib/nivelFinal";
 import { vincularAudios } from "@/lib/audios";
+import { procesarTestsZoho, testBase } from "@/lib/zohoTest";
 import type { Cefr } from "@/lib/questions";
 
 export const runtime = "nodejs";
@@ -71,10 +72,12 @@ export async function POST(req: Request) {
     consentimiento_voz: true,
   };
   const [ev] = await query<{ id: string }>(
-    `insert into evaluaciones (email, id_zoho, idioma, nivel, tipo, verificado, detalle) values ($1, $2, 'Español', $3, 'final', $4, $5::jsonb) returning id`,
-    [email, idZoho, final.nivel, !!user, JSON.stringify(detalle)]
+    `insert into evaluaciones (email, id_zoho, idioma, nivel, tipo, verificado, detalle, zoho_pendiente, zoho_base)
+     values ($1, $2, 'Español', $3, 'final', $4, $5::jsonb, true, $6) returning id`,
+    [email, idZoho, final.nivel, !!user, JSON.stringify(detalle), await testBase(email, idZoho)]
   );
   if (audioId) await vincularAudios([audioId], ev.id, idZoho, email);
+  after(() => procesarTestsZoho()); // completa en Zoho la fila de su test (lib/zohoTest.ts)
 
   return NextResponse.json({
     id: ev.id,

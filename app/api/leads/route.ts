@@ -7,6 +7,7 @@ import { SEXOS } from "@/lib/paises";
 import { sincronizarConZohoSinFallar } from "@/lib/zohoCola";
 import { grupoActivo, programaPorEnlace } from "@/lib/grupos/datos";
 import { marcarCanal } from "@/lib/api-v1";
+import { procesarTestsZoho } from "@/lib/zohoTest";
 
 export const runtime = "nodejs";
 
@@ -69,6 +70,7 @@ export async function POST(req: Request) {
         verificado: false,
         detalle: detalle ?? undefined,
       });
+      after(() => procesarTestsZoho()); // a la ficha del enlace (lib/zohoTest.ts)
     }
     return NextResponse.json({ ok: true });
   }
@@ -126,8 +128,8 @@ export async function POST(req: Request) {
     // Zoho: busca en Personas y Leads y crea o actualiza su ficha, sin retrasar la respuesta (lib/zoho.ts).
     if (email) {
       const utm = (lead.utm && typeof lead.utm === "object" ? lead.utm : {}) as Record<string, unknown>;
-      after(() =>
-        sincronizarConZohoSinFallar({
+      after(async () => {
+        await sincronizarConZohoSinFallar({
           email,
           nombre: txt(lead.name),
           apellidos: txt(lead.lastName),
@@ -137,9 +139,13 @@ export async function POST(req: Request) {
           pais: txt(lead.country, 80),
           nacionalidad: txt(lead.originCountry, 80),
           campana: txt(utm.utm_campaign, 80),
+          con_grupo: lead.fromAgency === true, // Carlos V, 14/12: el lead nuevo va como B2B
+          // El test no deja seguir sin aceptar la privacidad y la evaluación con IA y voz.
+          acepta_tc: stage === "result" && detalle?.consentimiento_voz === true,
           grupo: grupo ? { codigo: grupo.codigo, nombre: grupo.nombre, colegio: grupo.colegio, presupuesto: grupo.presupuesto } : null,
-        })
-      );
+        });
+        await procesarTestsZoho(); // el resultado, a la ficha que se acaba de crear o actualizar
+      });
     }
     return NextResponse.json({ ok: true });
   } catch (e) {

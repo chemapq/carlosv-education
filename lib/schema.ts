@@ -198,4 +198,25 @@ create table if not exists soporte (
   navegador  text,
   created_at timestamptz not null default now()
 );
+
+-- Resultado del test en Zoho (14/12/2026): cada test es una fila del subformulario del test de nivel
+-- de la ficha (Leads: Informacion_Test_de_Nivel; Personas: Informacion_academica). La fase 2 y la
+-- validación del profesor completan la misma fila. zoho_pendiente = hay algo que enviar (lib/zohoTest.ts).
+alter table evaluaciones add column if not exists zoho_pendiente boolean not null default false;
+alter table evaluaciones add column if not exists zoho_modulo text;   -- Leads | Contacts
+alter table evaluaciones add column if not exists zoho_ficha text;    -- ID de la ficha
+alter table evaluaciones add column if not exists zoho_fila text;     -- ID de la fila del subformulario
+alter table evaluaciones add column if not exists zoho_base uuid;     -- fase 2: evaluación del test que completa
+alter table evaluaciones add column if not exists zoho_intentos integer not null default 0;
+alter table evaluaciones add column if not exists zoho_proximo timestamptz not null default now();
+alter table evaluaciones add column if not exists zoho_error text;
+create index if not exists evaluaciones_zoho_pend_idx on evaluaciones (zoho_proximo) where zoho_pendiente;
+
+-- Ficha de Zoho de cada email, según la última sincronización (lib/zoho.ts): ahí van sus tests.
+create table if not exists zoho_fichas (
+  email      text primary key,               -- en minúsculas
+  modulo     text not null,                  -- Leads | Contacts
+  id         text not null,
+  updated_at timestamptz not null default now()
+);
 `;

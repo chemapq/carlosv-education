@@ -1,6 +1,6 @@
 // Escritura en Zoho CRM desde el evaluador, con un Zoho simulado. Ejecutar: npm test
 import assert from "node:assert/strict";
-import { usarBaseDePrueba } from "./pg";
+import { usarBaseDePrueba, query } from "./pg";
 import { esComercial } from "./db";
 import { sincronizarConZoho, usarFetchDePrueba, vieneConGrupo, camposZoho, nombreCoincide, normalizar } from "./zoho";
 
@@ -17,6 +17,7 @@ const desplegables = (modulo: string) => ({
     { api_name: "Sexo", pick_list_values: ["-None-", "Masculino", "Femenino", "Otro", "Prefiero no decir"].map((v) => ({ actual_value: v })) },
     { api_name: "Pais_actual", pick_list_values: ["Italia", "Francia"].map((v) => ({ actual_value: v })) },
     { api_name: "Nacionalidad", pick_list_values: ["Italia", "Francia"].map((v) => ({ actual_value: v })) },
+    { api_name: "Pais_de_origen", pick_list_values: ["Italia", "Francia"].map((v) => ({ actual_value: v })) },
     { api_name: "Canal", pick_list_values: ["-None-", "B2B", "B2C"].map((v) => ({ actual_value: v })) },
     { api_name: "Lead_Source", pick_list_values: (modulo === "Leads" ? ["App Carlos V Education"] : ["Evaluador de Nivel"]).map((v) => ({ actual_value: v })) },
   ],
@@ -34,11 +35,15 @@ const zohoSimulado = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.pathname.endsWith("/settings/fields")) return Response.json(desplegables(url.searchParams.get("module")!));
   const [, , , modulo, accion] = url.pathname.split("/"); // /crm/v8/<Modulo>[/search]
   const tabla = modulo === "Contacts" ? personas : leads;
+  if (method === "GET" && /^\d+$/.test(accion ?? "")) {
+    const r = tabla.find((x) => x.id === accion);
+    return r ? Response.json({ data: [r] }) : new Response(null, { status: 204 });
+  }
   if (accion === "search") {
     const q = url.searchParams;
     const digitos = (v: unknown) => String(v ?? "").replace(/\D/g, "");
     const crit = /^\((\w+):equals:(.+)\)$/.exec(q.get("criteria") ?? "");
-    const r = tabla.filter((x) =>
+    const r = tabla.filter((x) => !x._sinIndexar).filter((x) =>
       q.has("email") ? [x.Email, x.Email_personal].includes(q.get("email")) : q.has("phone") ? digitos(x.Phone) === digitos(q.get("phone")) : crit ? x[crit[1]] === crit[2] : false
     );
     return r.length ? Response.json({ data: r, info: { more_records: false } }) : new Response(null, { status: 204 });
@@ -110,7 +115,7 @@ const escrituras = () => llamadas.filter((l) => l.method !== "GET" && !l.url.inc
   personas.push({ id: "P5", Email: "marco@test.com", First_Name: "Marco", Last_Name: "Rossi", Phone: "+39 111", Date_of_Birth: "2007-05-05", Pais_actual: "Italia", ID_presupuesto_grupo: 990001, Canal: "B2B" });
   r = await sincronizarConZoho({ email: "marco@test.com", nombre: "Marco", apellidos: "Rossi", telefono: "+39 999", fecha_nacimiento: "2007-05-05", pais: "Francia", sexo: "hombre", nacionalidad: "Italia" });
   assert.equal(r.accion, "persona_grupo");
-  assert.deepEqual(escrituras(), [{ id: "P5", Sexo: "Masculino", Nacionalidad: "Italia" }], "ni el teléfono ni el país se cambian");
+  assert.deepEqual(escrituras(), [{ id: "P5", Sexo: "Masculino", Nacionalidad: "Italia", Pais_de_origen: "Italia" }], "ni el teléfono ni el país se cambian");
   assert.equal(personas[0].Phone, "+39 111");
   assert.equal(personas[0].Pais_actual, "Italia");
   // Sin nada vacío que rellenar, no se escribe nada.
@@ -147,7 +152,7 @@ const escrituras = () => llamadas.filter((l) => l.method !== "GET" && !l.url.inc
   r = await sincronizarConZoho({ email: "dup@test.com", nombre: "Ana", apellidos: "Gil", fecha_nacimiento: "1999-09-09" });
   assert.equal(r.accion, "lead_revision");
   assert.equal(escrituras().length, 1, "solo se crea el lead nuevo");
-  assert.deepEqual(escrituras()[0].Tag, [{ name: "Posible duplicado" }]);
+  assert.deepEqual(escrituras()[0].Tag, [{ name: "Posible Duplicado" }]);
 
   // ---- 3. Email nuevo: se encuentra por teléfono → lead nuevo marcado, ficha intacta, B2B por prudencia ----
   reset();
@@ -155,8 +160,8 @@ const escrituras = () => llamadas.filter((l) => l.method !== "GET" && !l.url.inc
   r = await sincronizarConZoho({ email: "nuevo@test.com", nombre: "Rosa", apellidos: "Vidal", telefono: "34600111222", fecha_nacimiento: "2004-04-04" });
   assert.deepEqual(r, { accion: "lead_revision", id: "L1000", coincide: [{ modulo: "Personas", id: "P3", por: "telefono" }] });
   const marcado = leads[0];
-  assert.deepEqual(marcado.Tag, [{ name: "Posible duplicado" }]);
-  assert.match(String(marcado.Description), /Personas P3 \(mismo teléfono\)/);
+  assert.deepEqual(marcado.Tag, [{ name: "Posible Duplicado" }]);
+  assert.match(String(marcado.Description), /^Posible duplicado de la Persona P3 \(mismo teléfono\)$/m);
   assert.equal(marcado.Lead_Source, "App Carlos V Education");
   assert.equal(personas[0].Email, "viejo@test.com", "la ficha existente no se toca");
   assert.equal(escrituras().length, 1);
@@ -196,7 +201,7 @@ const escrituras = () => llamadas.filter((l) => l.method !== "GET" && !l.url.inc
   leads.push({ id: "L7", Email: "otra@test.com", First_Name: "Gio", Last_Name: "Rossi", Phone: "333 1", Fecha_de_nacimiento: "2008-01-01" });
   r = await sincronizarConZoho({ email: "gio2@test.com", nombre: "Gio", apellidos: "Rossi", telefono: "3331", fecha_nacimiento: "2008-01-01", grupo });
   assert.equal(r.accion, "lead_revision");
-  assert.match(String(leads[1].Description), /enlace del grupo[\s\S]*posible duplicado/);
+  assert.match(String(leads[1].Description), /enlace del grupo[\s\S]*Posible duplicado del Lead/);
   // Lead que ya existe: Canal B2B solo si lo tenía vacío; nunca se pisa.
   reset();
   leads.push({ id: "L8", Email: "existe@test.com", First_Name: "Ana", Last_Name: "Bo", Canal: "B2C" }, { id: "L9", Email: "vacio@test.com", First_Name: "Eva", Last_Name: "Ca" });
@@ -213,6 +218,36 @@ const escrituras = () => llamadas.filter((l) => l.method !== "GET" && !l.url.inc
   assert.equal(personas[0].Canal, "B2C");
   assert.equal(personas[0].ID_presupuesto_grupo, undefined);
   assert.equal(await esComercial("persona@test.com"), false);
+
+  // 6. «¿Vienes con un grupo o agencia?» = sí (Carlos V, 14/12): lead nuevo con Canal B2B; uno que existe, solo si no tenía.
+  reset();
+  r = await sincronizarConZoho({ email: "agencia@test.com", nombre: "Kenji", apellidos: "Tanaka", con_grupo: true, acepta_tc: true });
+  assert.equal(r.accion, "lead_creado");
+  assert.equal(leads[0].Canal, "B2B");
+  assert.equal(leads[0].Aceptacion_T_C, true);
+  assert.equal(leads[0].Description, undefined, "sin enlace del grupo no hay nada que contar");
+  assert.equal(await esComercial("agencia@test.com"), true, "en la web no cambia: lo dice el alumno");
+  reset();
+  leads.push({ id: "L20", Email: "ya@test.com", First_Name: "Ana", Last_Name: "Bo", Canal: "B2C", Aceptacion_T_C: false });
+  await sincronizarConZoho({ email: "ya@test.com", nombre: "Ana", apellidos: "Bo", con_grupo: true, acepta_tc: true });
+  assert.equal(leads[0].Canal, "B2C", "no se pisa el canal que ya tenía");
+  assert.equal(leads[0].Aceptacion_T_C, true, "la casilla sin marcar cuenta como vacía");
+  reset();
+  r = await sincronizarConZoho({ email: "b2c@test.com", nombre: "Ana", con_grupo: false });
+  assert.equal(leads[0].Canal, undefined);
+
+  // 7. Zoho tarda en indexar: el resultado del test llega antes de que la búsqueda encuentre el lead
+  //    recién creado. Se usa la ficha recordada (zoho_fichas) y no se crea otro lead.
+  reset();
+  leads.push({ id: "7001", Email: "hiroshi@test.com", First_Name: "Hiroshi", Last_Name: "Sato", _sinIndexar: true });
+  await query(`insert into zoho_fichas (email, modulo, id) values ('hiroshi@test.com', 'Leads', '7001')`);
+  r = await sincronizarConZoho({ email: "hiroshi@test.com", nombre: "Hiroshi", apellidos: "Sato", telefono: "+81 90 1" });
+  assert.deepEqual(r, { accion: "lead_actualizado", id: "7001" });
+  assert.equal(leads.length, 1);
+  assert.equal(leads[0].Phone, "+81 90 1");
+  // Otro hijo con el mismo email: la ficha recordada no es la suya; se busca como siempre.
+  r = await sincronizarConZoho({ email: "hiroshi@test.com", nombre: "Yuki", apellidos: "Sato" });
+  assert.equal(r.accion, "lead_creado");
 
   // El token y los desplegables se piden una vez y se reutilizan.
   assert.equal(tokens, 1);
