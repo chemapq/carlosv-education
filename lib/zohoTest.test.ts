@@ -9,6 +9,7 @@ usarBaseDePrueba();
 
 type Fila = Record<string, unknown> & { id: string };
 const fichas: Record<string, Record<string, unknown>> = {}; // "<Modulo>/<id>" → registro
+const convertidos: Record<string, string> = {}; // lead convertido → Persona ($converted_detail)
 let siguiente = 1;
 const NIV = ["-None-", "A1", "A2", "B1", "B2", "C1", "C2"];
 const desplegables = {
@@ -27,6 +28,8 @@ usarFetchDePrueba((async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.pathname.endsWith("/settings/fields")) return Response.json(desplegables);
   const [, , , modulo, id] = url.pathname.split("/");
   if ((init?.method ?? "GET") === "GET") {
+    if (url.searchParams.get("converted") === "true")
+      return convertidos[id] ? Response.json({ data: [{ id, $converted_detail: { contact: convertidos[id] } }] }) : new Response(null, { status: 204 });
     const r = fichas[`${modulo}/${id}`];
     return r ? Response.json({ data: [structuredClone(r)] }) : new Response(null, { status: 204 });
   }
@@ -91,7 +94,8 @@ const habilidades = [
   assert.equal(f2.Enlace_Grabacion_Oral, "https://qa.ejemplo.es/api/docente/audios/11111111-2222-3333-4444-555555555555");
   assert.equal(f2.Estado_Correccion, "Pendiente revisión humana");
   assert.equal(f2.Nivel_idioma_global, undefined, "el nivel global solo lo pone el profesor");
-  assert.equal(f2.Tipo_de_entrada, undefined, "completa la fila de su test");
+  assert.equal(f2.Tipo_de_entrada, "Test de Nivel", "siempre: Zoho lo pierde al convertir el lead");
+  assert.equal(f2.Fecha_test_evaluacion, undefined, "completa la fila de su test");
   assert.match(String(f2.Precorreccion_IA), /^Nivel propuesto por la IA: B1 \(B1\.3\) · conviene revisarlo/);
   assert.match(String(f2.Precorreccion_IA), /Una opinión» \(tarea B2\): B1 \(estimación automática, sin IA\)/);
   assert.match(String(f2.Precorreccion_IA), /Transcripción automática: vivo en roma/);
@@ -147,10 +151,55 @@ const habilidades = [
   assert.equal(filas("Contacts/1024966000000000001").length, 1);
   assert.equal(fichas["Contacts/1024966000000000001"].Alumno, true);
 
-  // 6. La ficha ya no existe (p. ej. el lead se convirtió): no se reintenta.
+  // 6. La ficha ya no existe (borrada, sin convertir): no se reintenta.
   await query(`insert into zoho_fichas (email, modulo, id) values ('ida@test.com', 'Leads', '5404')`);
   await registrarEvaluacion({ email: "ida@test.com", nivel: "A1", tipo: "adaptativo", verificado: false, detalle: { habilidades } });
   assert.deepEqual(await procesarTestsZoho(), { enviados: 0, pendientes: 0, fallidos: 1 });
+
+  // 7. El lead se convirtió en Persona entre el test y la fase 2: Zoho copió la fila con otro ID y sin
+  //    Tipo_de_entrada (como en el sandbox). La fase 2 completa esa fila de la Persona.
+  fichas["Leads/5002"] = { id: "5002" };
+  await query(`insert into zoho_fichas (email, modulo, id) values ('noa@test.com', 'Leads', '5002')`);
+  await registrarEvaluacion({ email: "noa@test.com", nivel: "B1", tipo: "adaptativo", verificado: false, detalle: { nivel_provisional: "B1", habilidades } });
+  assert.deepEqual(await procesarTestsZoho(), { enviados: 1, pendientes: 0, fallidos: 0 });
+  const copia = { ...filas("Leads/5002")[0], id: "P1", Tipo_de_entrada: null };
+  fichas["Contacts/1024966000000000002"] = { id: "1024966000000000002", Alumno: true, Informacion_academica: [{ id: "P0", Fecha_test_evaluacion: "2025-01-01", Nota_Intermedia: 5 }, copia] };
+  delete fichas["Leads/5002"];
+  convertidos["5002"] = "1024966000000000002";
+  const baseNoa = await testBase("noa@test.com", null);
+  await query(
+    `insert into evaluaciones (email, idioma, nivel, tipo, verificado, detalle, zoho_pendiente, zoho_base) values ('noa@test.com', 'Español', 'B1', 'final', false, $1::jsonb, true, $2)`,
+    [JSON.stringify(fase2.detalle), baseNoa]
+  );
+  assert.deepEqual(await procesarTestsZoho(), { enviados: 1, pendientes: 0, fallidos: 0 });
+  const enPersona = filas("Contacts/1024966000000000002");
+  assert.equal(enPersona.length, 2, "no se añade otra fila");
+  assert.equal(enPersona[1].Estado_Correccion, "Pendiente revisión humana");
+  assert.equal(enPersona[1].Tipo_de_entrada, "Test de Nivel", "se recupera lo que Zoho perdió");
+  assert.equal(enPersona[1].Nivel_Gramatica, "B1", "se conserva lo del test");
+  assert.equal(enPersona[0].Estado_Correccion, undefined, "la otra fila no se toca");
+  const [ficha] = await query<{ modulo: string; id: string }>(`select modulo, id from zoho_fichas where email = 'noa@test.com'`);
+  assert.deepEqual({ ...ficha }, { modulo: "Contacts", id: "1024966000000000002" }, "el email apunta ya a la Persona");
+  const [b] = await query<{ zoho_modulo: string; zoho_fila: string }>(`select zoho_modulo, zoho_fila from evaluaciones where id = $1`, [baseNoa]);
+  assert.deepEqual({ ...b }, { zoho_modulo: "Contacts", zoho_fila: "P1" }, "el test base también pasa a la Persona");
+
+  // 8. Lead convertido y su fila no aparece en la Persona: se añade una fila entera.
+  fichas["Leads/5003"] = { id: "5003" };
+  await query(`insert into zoho_fichas (email, modulo, id) values ('leo@test.com', 'Leads', '5003')`);
+  await registrarEvaluacion({ email: "leo@test.com", nivel: "B1", tipo: "adaptativo", verificado: false, detalle: { nivel_provisional: "B1", habilidades } });
+  assert.deepEqual(await procesarTestsZoho(), { enviados: 1, pendientes: 0, fallidos: 0 });
+  fichas["Contacts/1024966000000000003"] = { id: "1024966000000000003", Alumno: true };
+  delete fichas["Leads/5003"];
+  convertidos["5003"] = "1024966000000000003";
+  await query(
+    `insert into evaluaciones (email, idioma, nivel, tipo, verificado, detalle, zoho_pendiente, zoho_base) values ('leo@test.com', 'Español', 'B1', 'final', false, $1::jsonb, true, $2)`,
+    [JSON.stringify(fase2.detalle), await testBase("leo@test.com", null)]
+  );
+  assert.deepEqual(await procesarTestsZoho(), { enviados: 1, pendientes: 0, fallidos: 0 });
+  const leo = filas("Contacts/1024966000000000003");
+  assert.equal(leo.length, 1);
+  assert.equal(leo[0].Nivel_Gramatica, "B1", "con los datos del test");
+  assert.equal(leo[0].Estado_Correccion, "Pendiente revisión humana", "y los de la fase 2");
 
   console.log("zohoTest.test: OK");
 })().catch((e) => {

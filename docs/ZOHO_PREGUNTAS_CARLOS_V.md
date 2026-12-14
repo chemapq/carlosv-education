@@ -19,6 +19,7 @@
 5. **Motivo del grupo y llegada prevista** -> El formulario pregunta el motivo (Summer Camp, viaje escolar, universidad, Erasmus) y la fecha de llegada a España. ¿Los queréis en Zoho? ¿En qué campos?
    - **Respuesta (listado):** el motivo iría a «Área» (`Area`), pero no están seguros y habría que igualar las opciones con las de ese desplegable. **Sigue abierto;** no se envía.
 6. **Fuente del lead** -> Hoy se pone «App Carlos V Education». ¿Lo dejamos así o preferís «Evaluador de Nivel», que también está en vuestra lista?
+   - **Respuesta:** «Evaluador de Nivel», según el esquema de Carlos V (enviado en su día a Rodrigo). Hecho (14/12). Las Personas que crea el gestor de grupos siguen con «App Carlos V Education».
 7. **Países** -> Unos 40 países no están en vuestro desplegable o se escriben distinto (p. ej. «Chequia»), y esos no se envían. ¿Los añadís o los unificáis? Os pasamos la lista.
 
 ## Grupos y agencias
@@ -59,3 +60,7 @@ Así decide la app si alguien que deja sus datos ya está en Zoho. Se compara si
 3. **Mismo nombre y apellido + misma fecha de nacimiento**, con email y teléfono distintos → posible duplicado.
 
 Se busca primero en Personas y luego en Leads. Un mismo email con nombres distintos no es un duplicado: son hermanos que usan el email de la familia. Para la función periódica de Zoho bastan los pasos 2 y 3 entre todas las fichas, sin tocar ninguna: etiqueta «Posible Duplicado» y la línea en «Descripción».
+
+## Conversión de Lead a Persona (comprobado en el sandbox, 14/12/2026)
+
+Al convertir un lead, las reglas de conversión copian las filas del subformulario a la Persona, pero **`Tipo_de_entrada` llega vacío**: falta en el mapeo de la conversión. Convendría que Carlos V lo añada. La app ya lo vuelve a poner cuando completa una fila de un lead convertido (fase 2 o validación del profesor), pero las filas que no toque se quedan sin él.

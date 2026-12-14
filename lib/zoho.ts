@@ -69,7 +69,8 @@ export type Registro = Record<string, unknown> & { id: string };
 // ---------------- Mapeo (campos del CRM de Carlos V, leídos el 9/12/2026) ----------------
 
 const SEXO_ZOHO: Record<string, string> = { mujer: "Femenino", hombre: "Masculino", no_indica: "Prefiero no decir" };
-export const ORIGEN_LEAD = "App Carlos V Education"; // Lead_Source de los leads que crea el evaluador
+export const ORIGEN_LEAD = "App Carlos V Education"; // Lead_Source de las Personas que crea el gestor de grupos
+export const ORIGEN_EVALUADOR = "Evaluador de Nivel"; // Lead_Source de los leads que crea el evaluador (esquema de Carlos V)
 // Desplegables: solo se envía el valor si existe en Zoho (p. ej. «Chequia» no está en su lista de países).
 export const DESPLEGABLES = [
   "Sexo", "Pais_actual", "Nacionalidad", "Pais_de_origen", "Lead_Source", "Canal",
@@ -396,7 +397,7 @@ export async function sincronizarConZoho(d: DatosEvaluador): Promise<ResultadoZo
   // Lead nuevo; si hay posibles coincidencias, con etiqueta y nota para que un comercial lo revise.
   const nuevo: Record<string, unknown> = await soloValoresValidos(c, LEADS, {
     ...camposZoho(datos, "leads"),
-    Lead_Source: ORIGEN_LEAD,
+    Lead_Source: ORIGEN_EVALUADOR,
     ...(d.grupo || d.con_grupo ? { [CAMPO_CANAL]: "B2B" } : {}),
   });
   // Last_Name es obligatorio en Zoho: si no lo dio, el nombre o la parte local del email.

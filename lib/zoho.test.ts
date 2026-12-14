@@ -19,7 +19,7 @@ const desplegables = (modulo: string) => ({
     { api_name: "Nacionalidad", pick_list_values: ["Italia", "Francia"].map((v) => ({ actual_value: v })) },
     { api_name: "Pais_de_origen", pick_list_values: ["Italia", "Francia"].map((v) => ({ actual_value: v })) },
     { api_name: "Canal", pick_list_values: ["-None-", "B2B", "B2C"].map((v) => ({ actual_value: v })) },
-    { api_name: "Lead_Source", pick_list_values: (modulo === "Leads" ? ["App Carlos V Education"] : ["Evaluador de Nivel"]).map((v) => ({ actual_value: v })) },
+    { api_name: "Lead_Source", pick_list_values: (modulo === "Leads" ? ["Evaluador de Nivel"] : ["App Carlos V Education"]).map((v) => ({ actual_value: v })) },
   ],
 });
 
@@ -162,7 +162,7 @@ const escrituras = () => llamadas.filter((l) => l.method !== "GET" && !l.url.inc
   const marcado = leads[0];
   assert.deepEqual(marcado.Tag, [{ name: "Posible Duplicado" }]);
   assert.match(String(marcado.Description), /^Posible duplicado de la Persona P3 \(mismo teléfono\)$/m);
-  assert.equal(marcado.Lead_Source, "App Carlos V Education");
+  assert.equal(marcado.Lead_Source, "Evaluador de Nivel");
   assert.equal(personas[0].Email, "viejo@test.com", "la ficha existente no se toca");
   assert.equal(escrituras().length, 1);
   assert.equal(await esComercial("nuevo@test.com"), false, "posible persona de grupo: no se le ofrecen cursos");
@@ -184,7 +184,7 @@ const escrituras = () => llamadas.filter((l) => l.method !== "GET" && !l.url.inc
   reset();
   r = await sincronizarConZoho({ email: "solo@test.com", nombre: "Nora", sexo: "hombre" });
   assert.equal(r.accion, "lead_creado");
-  assert.deepEqual(leads[0], { Email: "solo@test.com", First_Name: "Nora", Sexo: "Masculino", Lead_Source: "App Carlos V Education", Last_Name: "Nora", id: "L1000" });
+  assert.deepEqual(leads[0], { Email: "solo@test.com", First_Name: "Nora", Sexo: "Masculino", Lead_Source: "Evaluador de Nivel", Last_Name: "Nora", id: "L1000" });
 
   // ---- 5. Enlace del grupo (/test-adaptativo?grupo=<codigo>) ----
   const grupo = { codigo: "viaje-roma-ab12", nombre: "Viaje Roma 2027", colegio: "Liceo Galilei", presupuesto: "990001" };

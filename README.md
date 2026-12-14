@@ -86,7 +86,7 @@ Campos que se escriben (Personas = `Contacts`; nombres leídos del CRM de Carlos
 | País de residencia, nacionalidad | `Pais_actual`, `Nacionalidad` y `Pais_de_origen` (el listado de Carlos V lleva ahí el «país de origen») | igual |
 | Aceptó la privacidad y la evaluación con IA y voz (al enviar el resultado del test) | `Aceptacion_T_C` | igual |
 | `utm_campaign` | `Nombre_de_Campa_a` | igual |
-| Origen (solo al crear el lead) | — | `Lead_Source` = «App Carlos V Education» |
+| Origen (solo al crear el lead) | — | `Lead_Source` = «Evaluador de Nivel» (las Personas que crea el gestor de grupos llevan «App Carlos V Education») |
 
 Solo se envían campos con valor (nunca se borra lo que ya hay en Zoho), y en los desplegables solo valores que Zoho ya tiene (unos 40 países se escriben distinto y se omiten). No se escribe `Acepta_recibir_info_comercial`: ese consentimiento solo lo da la persona y el evaluador no lo pregunta. Si Zoho falla, el alumno no lo nota.
 
@@ -99,6 +99,8 @@ Solo se envían campos con valor (nunca se borra lo que ya hay en Zoho), y en lo
 | Validación del profesor (`/docente`) | `Nivel_idioma_global` (nivel definitivo) y su comentario al final de `Precorreccion_IA` | Completado y validado |
 
 No se rellenan `Profesor_Revisor` (tiene que ser un usuario de Zoho) ni `Area`. Se envía en segundo plano y con reintentos (columnas `zoho_*` de `evaluaciones`): si la ficha todavía no existe (la sincronización está en cola) se espera; si deja de existir, se abandona y queda en el log como `[zoho] test no enviado: revisar a mano`. El test clásico antiguo no se envía.
+
+**Lead convertido en Persona** (p. ej. antes de que valide el profesor). Las reglas de conversión de Carlos V copian las filas a la Persona, pero con otro ID y **sin `Tipo_de_entrada`** (comprobado en el sandbox, 14/12/2026). La app sigue al lead hasta su Persona (`GET Leads/<id>?converted=true` → `$converted_detail.contact`), reconoce allí la fila del test por la fecha, la nota y los aciertos, y la completa (vuelve a poner `Tipo_de_entrada`); si no la encuentra, añade una fila entera. Desde entonces ese email y su test apuntan a la Persona. En el log: `[zoho] lead convertido: el test va a su Persona`.
 
 ```sql
 select id, email, zoho_pendiente, zoho_intentos, zoho_error, zoho_modulo, zoho_ficha, zoho_fila from evaluaciones where zoho_pendiente or zoho_error is not null;

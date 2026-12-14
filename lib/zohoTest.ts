@@ -15,6 +15,11 @@
 // La ficha es la que eligió la sincronización de sus datos (lib/zoho.ts → tabla zoho_fichas), o la del
 // enlace ?id=. Se envía en segundo plano y con reintentos (evaluaciones.zoho_pendiente), como la cola
 // de lib/zohoCola.ts: si la ficha aún no existe (Zoho caído, sincronización en cola) se espera.
+//
+// Lead convertido en Persona (p. ej. antes de que valide el profesor): Zoho copia las filas a la Persona con
+// otro ID y sin Tipo_de_entrada (comprobado en el sandbox, 14/12). Se sigue al lead hasta su Persona
+// ($converted_detail), se busca allí la fila del test por sus datos (fecha, nota y aciertos) y se completa;
+// si no aparece, se añade una fila entera. Desde entonces ese email apunta a la Persona.
 // ============================================================
 
 import { query } from "./pg";
@@ -93,7 +98,10 @@ export function filaDeLaFase2(ev: Evaluacion, conTest: boolean): Record<string, 
   if (validada) pre.push(`Validado por el profesor (${validacion.docente ?? "docente"}): ${validacion.nivel}${validacion.comentario ? `. ${validacion.comentario}` : ""}`);
 
   return limpio({
-    ...(conTest ? {} : { Tipo_de_entrada: "Test de Nivel", Idioma: "Español", Fecha_test_evaluacion: fechaMadrid(ev.created_at), Nivel_Intermedio_Adjudicado: nivel(d.comprension) }),
+    // Tipo_de_entrada e Idioma siempre: al convertir un lead en Persona, Zoho no copia Tipo_de_entrada.
+    Tipo_de_entrada: "Test de Nivel",
+    Idioma: "Español",
+    ...(conTest ? {} : { Fecha_test_evaluacion: fechaMadrid(ev.created_at), Nivel_Intermedio_Adjudicado: nivel(d.comprension) }),
     Texto_Expresion_Escrita: escritas.length ? escritas.map((e) => `${e.titulo ?? "Tarea"} (${e.nivel_tarea ?? "?"})\n${(e.texto ?? "").trim()}`).join("\n\n").slice(0, 32000) : null,
     Nivel_Expresion_Escrita: nivelesEscritos[0],
     Nivel_Expresion_Oral: nivel(oral?.correccion?.nivel),
@@ -117,19 +125,58 @@ async function fichaDe(c: Config, ev: Pendiente): Promise<{ modulo: string; id: 
   if (ev.zoho_modulo && ev.zoho_ficha) return { modulo: ev.zoho_modulo, id: ev.zoho_ficha };
   if (ev.id_zoho) {
     for (const modulo of ["Contacts", "Leads"]) if (await leer(c, modulo, ev.id_zoho, ["id"])) return { modulo, id: ev.id_zoho };
-    return null;
+    const persona = await convertidoEn(c, ev.id_zoho);
+    return persona ? { modulo: "Contacts", id: persona } : null;
   }
   if (!ev.email) return null;
   const [f] = await query<{ modulo: string; id: string }>(`select modulo, id from zoho_fichas where email = $1`, [ev.email]);
   return f ?? null;
 }
 
-/** Escribe la fila en Zoho y devuelve la ficha y el ID de la fila. */
-async function escribir(c: Config, ficha: { modulo: string; id: string }, fila: string | null, campos: Record<string, unknown>) {
+/** Persona en la que se convirtió un lead (null si no es un lead convertido). */
+async function convertidoEn(c: Config, leadId: string): Promise<string | null> {
+  if (!/^\d{1,30}$/.test(leadId)) return null;
+  try {
+    const json = await crm(c, "GET", `Leads/${leadId}?converted=true&fields=${encodeURIComponent("$converted_detail")}`);
+    const det = ((json?.data as Record<string, unknown>[] | undefined) ?? [])[0]?.$converted_detail as { contact?: string | null } | undefined;
+    return det?.contact ?? null;
+  } catch (e) {
+    if (e instanceof ErrorZoho && / HTTP (204|400|404) /.test(e.message)) return null;
+    throw e;
+  }
+}
+
+/** Datos con los que se reconoce la fila de un test cuando Zoho le ha cambiado el ID (conversión). */
+const HUELLA = ["Fecha_test_evaluacion", "Nota_Intermedia", "Aciertos_Gramatica", "Aciertos_Lectora", "Aciertos_Auditiva"];
+export function filaQueCoincide(filas: Record<string, unknown>[], test: Record<string, unknown>): string | null {
+  const claves = HUELLA.filter((k) => test[k] !== undefined && test[k] !== null);
+  if (!claves.length) return null;
+  const iguales = filas.filter((f) => claves.every((k) => String(f[k] ?? "") === String(test[k])));
+  return (iguales.find((f) => f.Estado_Correccion !== "Completado y validado") ?? iguales[0])?.id as string ?? null;
+}
+
+type Ficha = { modulo: string; id: string };
+
+/**
+ * Escribe la fila en Zoho y devuelve la ficha y el ID de la fila.
+ * `test`: la fila del test (paso 1) de esta evaluación, para reconocerla o rehacerla si el lead se convirtió.
+ */
+async function escribir(c: Config, ficha: Ficha, fila: string | null, campos: Record<string, unknown>, test: Record<string, unknown> | null): Promise<{ ficha: Ficha; fila: string | null }> {
   const sf = SUBFORM[ficha.modulo];
   const extra = ficha.modulo === "Contacts" ? ["Alumno"] : [];
   const reg = await leer(c, ficha.modulo, ficha.id, [sf, ...extra]);
-  if (!reg) throw new ErrorZoho(`zoho: la ficha ${ficha.modulo} ${ficha.id} ya no existe`, false);
+  if (!reg) {
+    const persona = ficha.modulo === "Leads" ? await convertidoEn(c, ficha.id) : null;
+    if (!persona) throw new ErrorZoho(`zoho: la ficha ${ficha.modulo} ${ficha.id} ya no existe`, false);
+    const nueva = { modulo: "Contacts", id: persona };
+    const filas = ((await leer(c, nueva.modulo, nueva.id, [SUBFORM.Contacts]))?.[SUBFORM.Contacts] as Record<string, unknown>[] | null) ?? [];
+    const enPersona = fila && test ? filaQueCoincide(filas, test) : null;
+    // Sin su fila (no se encuentra o aún no se había enviado): una fila entera.
+    const todo = enPersona ? campos : { ...(test ?? {}), ...campos };
+    await query(`update zoho_fichas set modulo = $2, id = $3, updated_at = now() where modulo = 'Leads' and id = $1`, [ficha.id, nueva.modulo, nueva.id]);
+    console.log("[zoho] lead convertido: el test va a su Persona", JSON.stringify({ lead: ficha.id, persona, fila: enPersona }));
+    return escribir(c, nueva, enPersona, todo, null);
+  }
   const antes = ((reg[sf] as { id: string }[] | null) ?? []).map((r) => r.id);
   const valores = await soloValoresValidos(c, sf, campos);
   // Zoho solo cambia las filas que se le mandan (comprobado en el sandbox): una fila nueva va sin id.
@@ -139,9 +186,9 @@ async function escribir(c: Config, ficha: { modulo: string; id: string }, fila: 
   const json = await crm(c, "PUT", ficha.modulo, { data: [cambios] });
   const r = (json?.data as { status?: string; code?: string; message?: string }[] | undefined)?.[0];
   if (r?.status !== "success") throw new ErrorZoho(`zoho PUT ${ficha.modulo} (test): ${r?.code ?? "?"} ${r?.message ?? ""}`, false);
-  if (fila && antes.includes(fila)) return fila;
+  if (fila && antes.includes(fila)) return { ficha, fila };
   const despues = ((await leer(c, ficha.modulo, ficha.id, [sf]))?.[sf] as { id: string }[] | null) ?? [];
-  return despues.map((x) => x.id).find((id) => !antes.includes(id)) ?? null;
+  return { ficha, fila: despues.map((x) => x.id).find((id) => !antes.includes(id)) ?? null };
 }
 
 let enMarcha = false;
@@ -163,12 +210,14 @@ export async function procesarTestsZoho(limite = 20): Promise<{ enviados: number
         let ficha = await fichaDe(c, ev);
         let fila = ev.zoho_fila;
         let campos: Record<string, unknown>;
+        let test: Record<string, unknown> | null = null;
         if (ev.detalle?.fase === "produccion") {
           // Fase 2: completa la fila de su test, si se envió; si no, una fila propia.
           const [base] = ev.zoho_base
-            ? await query<{ zoho_modulo: string | null; zoho_ficha: string | null; zoho_fila: string | null; zoho_pendiente: boolean }>(
-                `select zoho_modulo, zoho_ficha, zoho_fila, zoho_pendiente from evaluaciones where id = $1`, [ev.zoho_base])
+            ? await query<Evaluacion & { zoho_modulo: string | null; zoho_ficha: string | null; zoho_fila: string | null; zoho_pendiente: boolean }>(
+                `select id, tipo, nivel, detalle, created_at, zoho_modulo, zoho_ficha, zoho_fila, zoho_pendiente from evaluaciones where id = $1`, [ev.zoho_base])
             : [];
+          if (base) test = filaDelTest(base);
           if (base?.zoho_pendiente) throw new Esperar("el test de esta fase 2 aún no está en Zoho");
           if (!fila && base?.zoho_fila && base.zoho_modulo && base.zoho_ficha) {
             ficha = { modulo: base.zoho_modulo, id: base.zoho_ficha };
@@ -177,14 +226,20 @@ export async function procesarTestsZoho(limite = 20): Promise<{ enviados: number
           campos = filaDeLaFase2(ev, !!fila);
         } else {
           campos = filaDelTest(ev);
+          test = campos;
         }
         if (!ficha) throw new Esperar("todavía no hay ficha en Zoho para este alumno");
-        const id = await escribir(c, ficha, fila, campos);
+        const antes = { ...ficha, fila };
+        const r = await escribir(c, ficha, fila, campos, test);
         await query(
           `update evaluaciones set zoho_pendiente = false, zoho_modulo = $2, zoho_ficha = $3, zoho_fila = $4, zoho_intentos = 0, zoho_error = null where id = $1`,
-          [ev.id, ficha.modulo, ficha.id, id]
+          [ev.id, r.ficha.modulo, r.ficha.id, r.fila]
         );
-        console.log("[zoho] test enviado", JSON.stringify({ evaluacion: ev.id, modulo: ficha.modulo, ficha: ficha.id, fila: id }));
+        // Si cambió de ficha (lead convertido), el test base y lo que lo comparta pasan a la Persona.
+        if (antes.id !== r.ficha.id && antes.fila)
+          await query(`update evaluaciones set zoho_modulo = $3, zoho_ficha = $4, zoho_fila = $5 where zoho_ficha = $1 and zoho_fila = $2`,
+            [antes.id, antes.fila, r.ficha.modulo, r.ficha.id, r.fila]);
+        console.log("[zoho] test enviado", JSON.stringify({ evaluacion: ev.id, modulo: r.ficha.modulo, ficha: r.ficha.id, fila: r.fila }));
         cuenta.enviados++;
       } catch (e) {
         const intentos = ev.zoho_intentos + 1;
