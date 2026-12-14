@@ -47,3 +47,6 @@ next-env.d.ts
 
 # no subir builds ni datos
 /.next*/
+
+# Despliegue en el QA de Awakelab (IP y datos del servidor): solo en local
+/deploy/
