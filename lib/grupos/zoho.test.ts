@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { usarBaseDePrueba, query } from "../pg";
 import { reiniciarEsquema } from "./esquema";
-import { actualizarPrograma, anadirPersona, regenerarEnlace, anadirRequisito, bajaPersona, crearPrograma, pagoManual, registrarDocumento, revisarDocumento, vincular, anadirPlazo } from "./datos";
+import { actualizarPrograma, anadirPersona, programaPorEnlace, regenerarEnlace, anadirRequisito, bajaPersona, crearPrograma, pagoManual, registrarDocumento, revisarDocumento, vincular, anadirPlazo } from "./datos";
 import { mismoNombre, partirNombre, procesarAlEncolar, procesarColaGrupos, ETIQUETA_BAJA } from "./zoho";
 import { usarFetchDePrueba, ETIQUETA_REVISION } from "../zoho";
 import { createUser } from "../db";
@@ -15,7 +15,10 @@ procesarAlEncolar(false);
 // ---------------- Zoho simulado ----------------
 type Reg = Record<string, unknown> & { id: string };
 const zoho: Record<string, Reg[]> = {
-  Quotes: [{ id: "900000000000000501", ID_presupuesto: 501, Subject: "Lincoln 2027", Fecha_de_llegada: "2027-03-10", Fecha_de_finalizacion: "2027-03-20" }],
+  Quotes: [
+    { id: "900000000000000501", ID_presupuesto: 501, Subject: "Lincoln 2027", Fecha_de_llegada: "2027-03-10", Fecha_de_finalizacion: "2027-03-20" },
+    { id: "900000000000000602", ID_presupuesto: 602, Subject: "Roma 2027", Account_Name: { id: "7", name: "Liceo Galilei" }, Fecha_de_llegada: "2027-04-01" },
+  ],
   // El comercial ya cargó a Lucía en el presupuesto.
   Contacts: [
     { id: "1001", First_Name: "Lucía", Last_Name: "Pérez", ID_presupuesto_grupo: 501, Email: null },
@@ -212,6 +215,22 @@ const idZoho = async (id: string) => (await query(`select id_zoho from g_persona
   assert.equal(cp.ID_presupuesto_grupo, 501);
   assert.equal(cp.Tutor, undefined);
   assert.ok(log.some((l) => l.ruta === `Contacts/${cp.id}/Notes` && JSON.stringify(l.body).includes("Elena Gil")));
+
+  // Enlace del evaluador con el ID del presupuesto (campo «Enlace de evaluador» de Zoho).
+  await actualizarPrograma(p.id, { estado: "abierto" });
+  assert.equal((await programaPorEnlace("900000000000000501"))?.codigo, p.codigo, "presupuesto ya vinculado → su programa");
+  const roma = await programaPorEnlace("900000000000000602");
+  assert.deepEqual([roma?.nombre, roma?.colegio, roma?.presupuesto], ["Roma 2027", "Liceo Galilei", "602"], "presupuesto sin programa → se crea");
+  const [pr] = await query(`select estado, id_zoho, fecha_inicio from g_programas where codigo = $1`, [roma!.codigo]);
+  assert.deepEqual([pr.estado, pr.id_zoho, !!pr.fecha_inicio], ["abierto", "900000000000000602", true]);
+  assert.equal((await programaPorEnlace("900000000000000602"))?.codigo, roma!.codigo, "no se duplica");
+  assert.equal((await programaPorEnlace(roma!.codigo))?.codigo, roma!.codigo, "el código de la app sigue valiendo");
+  const lecturas = log.length;
+  assert.equal(await programaPorEnlace("900000000000000999"), null, "presupuesto que no existe");
+  assert.equal(await programaPorEnlace("900000000000000999"), null);
+  assert.equal(log.filter((l, i) => i >= lecturas && l.ruta.startsWith("Quotes/")).length, 1, "no se vuelve a preguntar a Zoho");
+  await query(`update g_programas set estado = 'archivado' where codigo = $1`, [roma!.codigo]);
+  assert.equal(await programaPorEnlace("900000000000000602"), null, "archivado: no vale ni se recrea");
 
   // Nunca salen datos de salud ni ficheros.
   assert.ok(!JSON.stringify(log).match(/alergia|medicacion|fichero|token/i));

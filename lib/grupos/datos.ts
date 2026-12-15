@@ -7,7 +7,7 @@
 import { createHash, randomBytes } from "crypto";
 import { query } from "../pg";
 import { asegurarEsquema } from "./esquema";
-import { avisarZoho } from "./zoho";
+import { avisarZoho, presupuestoParaGrupo } from "./zoho";
 
 export const grupoActivo = () => process.env.GRUPOS_ACTIVO === "1";
 
@@ -105,13 +105,35 @@ export async function programaPublico(codigo: string) {
   return { codigo: p.codigo, nombre: p.nombre, colegio: p.colegio, destino: p.destino, fecha_inicio: p.fecha_inicio, fecha_fin: p.fecha_fin, descripcion: p.descripcion, recomendaciones: p.recomendaciones };
 }
 
-/** Grupo del enlace del test de nivel (/test-adaptativo?grupo=<codigo>): programa abierto o cerrado, nunca borrador ni archivado. */
+/**
+ * Grupo del enlace del test de nivel: programa abierto o cerrado, nunca borrador ni archivado.
+ *   /test-adaptativo?grupo=<código del programa>   (el de la app)
+ *   /test-adaptativo?grupo=<ID del presupuesto>    (campo «Enlace de evaluador» que rellena Zoho, 15/12/2026)
+ * Con el ID de un presupuesto que aún no tiene programa, se crea abierto con los datos del presupuesto:
+ * los grupos se gestionan desde Zoho, sin pasar por el panel de la app.
+ */
 export type GrupoDeEnlace = { codigo: string; nombre: string; colegio: string; presupuesto: string | null };
+const presupuestoSinGrupo = new Map<string, number>(); // IDs que Zoho no conoce: no se vuelven a preguntar en 10 min
 export async function programaPorEnlace(codigo: unknown): Promise<GrupoDeEnlace | null> {
   if (typeof codigo !== "string" || !/^[a-z0-9-]{3,60}$/.test(codigo)) return null;
   await asegurarEsquema();
-  const [r] = await query(`select codigo, nombre, colegio, zoho_presupuesto from g_programas where codigo = $1 and estado in ('abierto', 'cerrado')`, [codigo]);
-  if (!r) return null;
+  const cols = `codigo, nombre, colegio, zoho_presupuesto, estado`;
+  let [r] = await query(`select ${cols} from g_programas where codigo = $1 or id_zoho = $1 order by codigo = $1 desc, created_at limit 1`, [codigo]);
+  if (!r && /^\d{15,30}$/.test(codigo) && (presupuestoSinGrupo.get(codigo) ?? 0) < Date.now()) {
+    // Zoho caído: el test sigue como sin grupo (sale la pregunta de la agencia); se volverá a mirar en la próxima visita.
+    const q = await presupuestoParaGrupo(codigo).catch((e) => (console.error("[grupos] enlace con presupuesto:", String(e)), undefined));
+    if (q === null) presupuestoSinGrupo.set(codigo, Date.now() + 10 * 60_000);
+    else if (q) {
+      // «where not exists»: si dos alumnos entran a la vez, el segundo usa el programa del primero.
+      await query(
+        `insert into g_programas (codigo, clave_alta, nombre, colegio, fecha_inicio, fecha_fin, estado, id_zoho, zoho_presupuesto)
+         select $1, $2, $3, $4, $5::date, $6::date, 'abierto', $7, $8 where not exists (select 1 from g_programas where id_zoho = $7)`,
+        [codigoDe(q.nombre), nuevaClave(), q.nombre.slice(0, 200), q.colegio.slice(0, 200), q.llegada, q.fin, q.id, q.numero]
+      );
+      [r] = await query(`select ${cols} from g_programas where id_zoho = $1 order by created_at limit 1`, [q.id]);
+    }
+  }
+  if (!r || !["abierto", "cerrado"].includes(r.estado)) return null;
   return { codigo: r.codigo, nombre: r.nombre, colegio: r.colegio, presupuesto: r.zoho_presupuesto != null ? String(r.zoho_presupuesto) : null };
 }
 

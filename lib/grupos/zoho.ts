@@ -104,6 +104,22 @@ async function buscarPresupuesto(c: Config, valor: string): Promise<Presupuesto>
   return { id: r.id, numero, llegada: dia(r.Fecha_de_llegada), fin: dia(r.Fecha_de_finalizacion) };
 }
 
+/**
+ * Enlace del evaluador con el ID del presupuesto (campo «Enlace de evaluador» de Presupuestos, 15/12/2026):
+ * datos para crear su grupo en la app la primera vez que alguien entra. null si no existe o no tiene «ID presupuesto».
+ */
+export async function presupuestoParaGrupo(id: string): Promise<(Presupuesto & { nombre: string; colegio: string }) | null> {
+  const c = config();
+  if (!c || !/^\d{15,30}$/.test(id)) return null;
+  const r = await leer(c, PRESUPUESTOS, id, [...CAMPOS_PRESUPUESTO, "Account_Name"]);
+  const numero = Number(r?.ID_presupuesto);
+  if (!r || !Number.isInteger(numero) || numero <= 0) return null;
+  const dia = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
+  const nombre = String(r.Subject ?? "").trim() || `Presupuesto ${numero}`;
+  const cuenta = (r.Account_Name as { name?: string } | null)?.name?.trim();
+  return { id: String(r.id), numero, llegada: dia(r.Fecha_de_llegada), fin: dia(r.Fecha_de_finalizacion), nombre, colegio: cuenta || nombre };
+}
+
 /** Comprueba el presupuesto del programa, guarda su ID y número, y pone en cola a sus personas y cobros. */
 export async function sincronizarPrograma(pid: string): Promise<ResultadoGrupo> {
   const c = config();
@@ -433,7 +449,7 @@ export async function estadoZohoPrograma(pid: string) {
             max(q.ultimo_error) filter (where q.estado = 'fallido') as ultimo_error
      from g_zoho_cola q
      where (q.tipo = 'programa' and q.ref = $1)
-        or (q.tipo = 'persona' and q.ref in (select id::text from g_personas where programa_id = $1))
+        or (q.tipo = 'persona' and q.ref in (select id::text from g_personas where programa_id::text = $1))
         or (q.tipo = 'pago' and q.ref in (select id from pagos where detalle->>'programa' = $1))`,
     [pid]
   );

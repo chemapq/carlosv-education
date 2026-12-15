@@ -361,7 +361,10 @@ export default function TestAdaptativoPage() {
                 )}
                 {grupo && (
                   <p className="mt-4 rounded-xl bg-brand/5 p-3 text-sm text-brand">
-                    {t("test.grupoLink").replace("{grupo}", grupo.nombre).replace("{colegio}", grupo.colegio)}
+                    {/* Presupuesto sin empresa: la app toma el asunto como colegio y no se repite entre paréntesis. */}
+                    {grupo.colegio.trim() === grupo.nombre.trim()
+                      ? t("test.grupoLink").replace("{grupo}", grupo.nombre).replace(/\s*[(（]\{colegio\}[)）]/, "")
+                      : t("test.grupoLink").replace("{grupo}", grupo.nombre).replace("{colegio}", grupo.colegio)}
                   </p>
                 )}
                 {!grupo && (
