@@ -184,10 +184,11 @@ export default function RecomendacionPage() {
           <div className="card mt-8 p-7">
             <span className="text-3xl">🤝</span>
             <h2 className="mt-3 text-xl font-medium">{t("reco.blockedTitle")}</h2>
-            <p className="mt-2 text-sm text-ink-soft">{t("reco.blockedBody")}</p>
+            {/* Sin cuenta (enlace de grupo): ni «guardado en tu cuenta» ni «Mi panel», que le pediría entrar. */}
+            <p className="mt-2 text-sm text-ink-soft">{t(user ? "reco.blockedBody" : "reco.blockedBodyGuest")}</p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Link href="/panel" className="btn btn-primary">{t("auth.myPanel")}</Link>
-              <a href={`https://wa.me/${WHATSAPP}`} target="_blank" rel="noopener" className="btn btn-ghost">{t("reco.advisor")}</a>
+              {user && <Link href="/panel" className="btn btn-primary">{t("auth.myPanel")}</Link>}
+              <a href={`https://wa.me/${WHATSAPP}`} target="_blank" rel="noopener" className={`btn ${user ? "btn-ghost" : "btn-primary"}`}>{t("reco.advisor")}</a>
             </div>
           </div>
         )}
