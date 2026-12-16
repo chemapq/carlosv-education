@@ -60,7 +60,7 @@ export default function EmpezarPage() {
     if (!consent) return setErr(t("auth.errConsent"));
     if (esMenor(form.birthDate)) return setErr(t("form.minor14"));
     setLoading(true);
-    const res = await register({ ...form, lang, consent, profile: { ...profile, fromAgency: conGrupo || !!fromAgency, groupReason: !conGrupo && fromAgency ? groupReason || undefined : undefined, arrivalPlanned: llegada, arrivalDate: llegada ? fechaLlegada : undefined } });
+    const res = await register({ ...form, lang, consent, grupo: conGrupo ? grupoGuardado() ?? undefined : undefined, profile: { ...profile, fromAgency: conGrupo || !!fromAgency, groupReason: !conGrupo && fromAgency ? groupReason || undefined : undefined, arrivalPlanned: llegada, arrivalDate: llegada ? fechaLlegada : undefined } });
     setLoading(false);
     if (res.ok) return router.push("/test-adaptativo");
     setErr(res.error === "email_exists" ? t("auth.haveAccount") : res.error === "menor" ? t("form.minor14") : t("auth.errGeneric"));

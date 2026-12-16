@@ -49,6 +49,7 @@ type RegisterPayload = {
   lang?: string;
   consent: boolean;
   profile?: AuthUser["profile"];
+  grupo?: string; // enlace del grupo con el que entró (código o ID del presupuesto), si lo hay
 };
 
 type Ctx = {

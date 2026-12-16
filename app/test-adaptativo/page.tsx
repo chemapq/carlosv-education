@@ -61,18 +61,24 @@ export default function TestAdaptativoPage() {
     queueMicrotask(() => setIdZoho(valido));
     // Enlace del grupo (?grupo=<código del programa o ID del presupuesto>): si el grupo existe, ya no se pregunta
     // si viene con un grupo. Se recuerda en el navegador: si vuelve al test sin el enlace, sigue en su grupo.
-    const g = qs.get("grupo") ?? (valido ? null : grupoGuardado());
-    if (!valido && g && /^[a-z0-9-]{3,60}$/.test(g)) {
-      fetch(`/api/grupos/enlace/${encodeURIComponent(g)}`)
-        .then((r) => (r.ok ? r.json() : r.status === 404 ? { grupo: null } : null))
-        .then((j) => {
-          if (j && !j.grupo && g === grupoGuardado()) guardarGrupo(null); // el grupo ya no existe o se archivó
-          if (!j?.grupo) return;
-          guardarGrupo(g);
-          setGrupo(j.grupo);
-          setFromAgency(true);
-        })
-        .catch(() => {});
+    // Enlace roto (o de un grupo archivado) y ya tenía uno guardado: sigue con el guardado (16/12/2026).
+    if (!valido) {
+      const candidatos = [...new Set([qs.get("grupo"), grupoGuardado()])].filter((g): g is string => !!g && /^[a-z0-9-]{3,60}$/.test(g));
+      (async () => {
+        for (const g of candidatos) {
+          const r = await fetch(`/api/grupos/enlace/${encodeURIComponent(g)}`).catch(() => null);
+          if (!r) return; // sin red: no se toca lo guardado
+          const j = r.ok ? await r.json().catch(() => null) : null;
+          if (j?.grupo) {
+            guardarGrupo(g);
+            setGrupo(j.grupo);
+            setFromAgency(true);
+            return;
+          }
+          if (r.status === 404 && g === grupoGuardado()) guardarGrupo(null); // el guardado ya no existe o se archivó
+          if (r.status !== 404) return; // error del servidor: no se descarta nada
+        }
+      })();
     }
   }, []);
   const [grupo, setGrupo] = useState<{ codigo: string; nombre: string; colegio: string } | null>(null);
