@@ -50,3 +50,5 @@ next-env.d.ts
 
 # Despliegue en el QA de Awakelab (IP y datos del servidor): solo en local
 /deploy/
+
+.claude/settings.local.json

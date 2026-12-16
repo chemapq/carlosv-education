@@ -21,6 +21,7 @@ import { alternarLectura, SelectorVoz } from "@/components/test/VoiceControls";
 import { tr } from "@/lib/adaptiveI18n";
 import { iniciar, actual, responder, terminado, nivelProvisional, resumen, tramoDePaso, NIVELES, PARTES, type Estado } from "@/lib/testEscalonado";
 import type { CVItem } from "@/lib/bancoCV";
+import { grupoGuardado, guardarGrupo, guardarAgencia } from "@/lib/viaGrupo";
 
 type Phase = "perfil" | "run" | "result";
 
@@ -58,13 +59,16 @@ export default function TestAdaptativoPage() {
       else localStorage.removeItem("cve_zoho_id"); // la fase 2 solo lo usa si este intento vino del enlace
     } catch {}
     queueMicrotask(() => setIdZoho(valido));
-    // Enlace del grupo (?grupo=<código del programa>): si el grupo existe, ya no se pregunta si viene con un grupo.
-    const g = qs.get("grupo");
+    // Enlace del grupo (?grupo=<código del programa o ID del presupuesto>): si el grupo existe, ya no se pregunta
+    // si viene con un grupo. Se recuerda en el navegador: si vuelve al test sin el enlace, sigue en su grupo.
+    const g = qs.get("grupo") ?? (valido ? null : grupoGuardado());
     if (!valido && g && /^[a-z0-9-]{3,60}$/.test(g)) {
       fetch(`/api/grupos/enlace/${encodeURIComponent(g)}`)
-        .then((r) => (r.ok ? r.json() : null))
+        .then((r) => (r.ok ? r.json() : r.status === 404 ? { grupo: null } : null))
         .then((j) => {
+          if (j && !j.grupo && g === grupoGuardado()) guardarGrupo(null); // el grupo ya no existe o se archivó
           if (!j?.grupo) return;
+          guardarGrupo(g);
           setGrupo(j.grupo);
           setFromAgency(true);
         })
@@ -151,6 +155,8 @@ export default function TestAdaptativoPage() {
       if (sinDatos) localStorage.setItem("cve_menor", "1");
       else localStorage.removeItem("cve_menor");
     } catch {}
+    // La recomendación no vuelve a preguntar si viene con agencia o grupo (petición de Carlos V, 16/12).
+    if (!user && !idZoho) guardarAgencia(grupo ? true : fromAgency);
     if (!user && !idZoho && !sinDatos) {
       fetch("/api/leads", {
         method: "POST",

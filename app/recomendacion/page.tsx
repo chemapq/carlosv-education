@@ -8,6 +8,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/useAuth";
 import { useDelNavegador } from "@/lib/navegador";
+import { agenciaGuardada, emailDelTest, grupoGuardado } from "@/lib/viaGrupo";
 import { OBJECTIVES } from "@/lib/adaptive";
 import {
   recommendCourse,
@@ -45,6 +46,8 @@ export default function RecomendacionPage() {
   // que cambia el usuario, durante el render (en el servidor y al hidratar, la URL y lo guardado aún están vacíos).
   const busqueda = useDelNavegador(() => window.location.search, "");
   const nivelGuardado = useDelNavegador(() => localStorage.getItem("cve_level"), null);
+  // Ya contestado (test, registro o enlace de grupo): la pregunta no se enseña ni un instante.
+  const yaContestado = useDelNavegador(() => agenciaGuardada() !== null, false) || typeof user?.profile?.fromAgency === "boolean";
   const [aplicado, setAplicado] = useState<{ user: typeof user; busqueda: string; nivelGuardado: string | null } | null>(null);
   if (!aplicado || aplicado.user !== user || aplicado.busqueda !== busqueda || aplicado.nivelGuardado !== nivelGuardado) {
     setAplicado({ user, busqueda, nivelGuardado });
@@ -62,10 +65,12 @@ export default function RecomendacionPage() {
     }
   }
 
-  // Si ya lo contestó al registrarse, no se pregunta otra vez (se contrasta igualmente con Zoho).
+  // Si ya lo contestó al registrarse o en el test, no se pregunta otra vez (se contrasta igualmente con Zoho).
+  // Con el enlace de un grupo, nunca: directo a «tu agencia gestiona tu curso» (Carlos V, 16/12/2026).
   useEffect(() => {
-    const fa = user?.profile?.fromAgency;
-    if (phase === "agency" && typeof fa === "boolean") void Promise.resolve().then(() => passAgencyGate(fa));
+    if (phase !== "agency") return;
+    const fa = grupoGuardado() ? true : typeof user?.profile?.fromAgency === "boolean" ? user.profile.fromAgency : agenciaGuardada();
+    if (typeof fa === "boolean") void Promise.resolve().then(() => passAgencyGate(fa));
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const reco: Recommendation | null = useMemo(() => {
@@ -116,7 +121,7 @@ export default function RecomendacionPage() {
     const r = await fetch("/api/agency-check", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: user?.email, fromAgency: false }),
+      body: JSON.stringify({ email: user?.email ?? emailDelTest(), fromAgency: false }),
     })
       .then((res) => res.json())
       .catch(() => null);
@@ -161,7 +166,8 @@ export default function RecomendacionPage() {
           <span className="chip !border-brand text-brand">{level}</span>
         </div>
 
-        {phase === "agency" && (
+        {phase === "agency" && yaContestado && <p className="mt-8 text-ink-soft">…</p>}
+        {phase === "agency" && !yaContestado && (
           <div className="card mt-8 p-7">
             <h2 className="text-xl font-medium">{t("reco.agencyQ")}</h2>
             <p className="mt-2 text-sm text-ink-soft">{t("reco.agencyBody")}</p>

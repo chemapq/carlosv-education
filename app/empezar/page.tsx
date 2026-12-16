@@ -10,6 +10,8 @@ import { SelectPais, SelectSexo } from "@/components/CamposPersona";
 import { esMenor } from "@/lib/edad";
 import { useAuth } from "@/lib/useAuth";
 import type { Depth } from "@/lib/adaptive";
+import { useDelNavegador } from "@/lib/navegador";
+import { grupoGuardado } from "@/lib/viaGrupo";
 
 export default function EmpezarPage() {
   const { t, lang, dir } = useI18n();
@@ -23,6 +25,8 @@ export default function EmpezarPage() {
   // Al principio, como pidió CV: ¿grupo o agencia? (B2B no recibe cursos ni pago) y, si sí, para qué.
   const [fromAgency, setFromAgency] = useState<boolean | null>(null);
   const [groupReason, setGroupReason] = useState("");
+  // Entró con el enlace de un grupo: ya se sabe que viene con un grupo y no se pregunta (Carlos V, 16/12/2026).
+  const conGrupo = useDelNavegador(() => !!grupoGuardado(), false);
   const [llegada, setLlegada] = useState<boolean | null>(null); // «¿Llegada prevista a España?» (informe 23/10)
   const [fechaLlegada, setFechaLlegada] = useState("");
   const req = (label: string) => `${label} (${t("form.required")})`;
@@ -49,14 +53,14 @@ export default function EmpezarPage() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr(null);
-    if (fromAgency === null) return setErr(t("reco.agencyQ"));
-    if (fromAgency && !groupReason) return setErr(t("reg.groupWhy"));
+    if (!conGrupo && fromAgency === null) return setErr(t("reco.agencyQ"));
+    if (!conGrupo && fromAgency && !groupReason) return setErr(t("reg.groupWhy"));
     if (llegada === null) return setErr(t("reg.arrivalQ"));
     if (llegada && !fechaLlegada) return setErr(t("reg.arrivalDate"));
     if (!consent) return setErr(t("auth.errConsent"));
     if (esMenor(form.birthDate)) return setErr(t("form.minor14"));
     setLoading(true);
-    const res = await register({ ...form, lang, consent, profile: { ...profile, fromAgency, groupReason: fromAgency ? groupReason || undefined : undefined, arrivalPlanned: llegada, arrivalDate: llegada ? fechaLlegada : undefined } });
+    const res = await register({ ...form, lang, consent, profile: { ...profile, fromAgency: conGrupo || !!fromAgency, groupReason: !conGrupo && fromAgency ? groupReason || undefined : undefined, arrivalPlanned: llegada, arrivalDate: llegada ? fechaLlegada : undefined } });
     setLoading(false);
     if (res.ok) return router.push("/test-adaptativo");
     setErr(res.error === "email_exists" ? t("auth.haveAccount") : res.error === "menor" ? t("form.minor14") : t("auth.errGeneric"));
@@ -95,6 +99,7 @@ export default function EmpezarPage() {
               <input required type="password" minLength={6} placeholder={req(t("auth.password"))} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="w-full rounded-xl border border-[var(--color-line)] px-3 py-2.5 outline-none focus:border-brand" />
             </div>
 
+            {!conGrupo && (
             <fieldset className="mt-5">
               <legend className="text-sm font-medium">{req(t("reco.agencyQ"))}</legend>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -125,6 +130,7 @@ export default function EmpezarPage() {
                 </select>
               )}
             </fieldset>
+            )}
 
             <fieldset className="mt-4">
               <legend className="text-sm text-ink-soft">{req(t("reg.arrivalQ"))}</legend>
