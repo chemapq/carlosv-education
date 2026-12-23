@@ -30,6 +30,7 @@ export type UserProfile = {
   groupReason?: string; // summer | school | uni | erasmus | other
   arrivalPlanned?: boolean | null; // «¿Tienes prevista tu llegada a España?» (informe 23/10)
   arrivalDate?: string; // fecha estimada, AAAA-MM-DD
+  fase2At?: string; // última vez que entregó la expresión escrita y oral (ISO)
 };
 
 export type ProctorEvidence = {

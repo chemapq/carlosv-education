@@ -24,6 +24,7 @@ export type AuthUser = {
     groupReason?: string;
     arrivalPlanned?: boolean | null;
     arrivalDate?: string;
+    fase2At?: string; // última vez que entregó la escrita y la oral
   };
   result?: TestResultLite;
   results?: TestResultLite[];

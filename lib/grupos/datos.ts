@@ -112,12 +112,12 @@ export async function programaPublico(codigo: string) {
  * Con el ID de un presupuesto que aún no tiene programa, se crea abierto con los datos del presupuesto:
  * los grupos se gestionan desde Zoho, sin pasar por el panel de la app.
  */
-export type GrupoDeEnlace = { codigo: string; nombre: string; colegio: string; presupuesto: string | null };
+export type GrupoDeEnlace = { codigo: string; nombre: string; colegio: string; presupuesto: string | null; id_zoho: string | null };
 const presupuestoSinGrupo = new Map<string, number>(); // IDs que Zoho no conoce: no se vuelven a preguntar en 10 min
 export async function programaPorEnlace(codigo: unknown): Promise<GrupoDeEnlace | null> {
   if (typeof codigo !== "string" || !/^[a-z0-9-]{3,60}$/.test(codigo)) return null;
   await asegurarEsquema();
-  const cols = `codigo, nombre, colegio, zoho_presupuesto, estado`;
+  const cols = `codigo, nombre, colegio, zoho_presupuesto, id_zoho, estado`;
   let [r] = await query(`select ${cols} from g_programas where codigo = $1 or id_zoho = $1 order by codigo = $1 desc, created_at limit 1`, [codigo]);
   if (!r && /^\d{15,30}$/.test(codigo) && (presupuestoSinGrupo.get(codigo) ?? 0) < Date.now()) {
     // Zoho caído: el test sigue como sin grupo (sale la pregunta de la agencia); se volverá a mirar en la próxima visita.
@@ -134,7 +134,7 @@ export async function programaPorEnlace(codigo: unknown): Promise<GrupoDeEnlace 
     }
   }
   if (!r || !["abierto", "cerrado"].includes(r.estado)) return null;
-  return { codigo: r.codigo, nombre: r.nombre, colegio: r.colegio, presupuesto: r.zoho_presupuesto != null ? String(r.zoho_presupuesto) : null };
+  return { codigo: r.codigo, nombre: r.nombre, colegio: r.colegio, presupuesto: r.zoho_presupuesto != null ? String(r.zoho_presupuesto) : null, id_zoho: r.id_zoho ?? null };
 }
 
 export async function actualizarPrograma(id: string, d: Record<string, unknown>) {

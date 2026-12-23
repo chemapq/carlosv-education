@@ -1,5 +1,6 @@
 // Escritura en Zoho CRM desde el evaluador, con un Zoho simulado. Ejecutar: npm test
 import assert from "node:assert/strict";
+import { telefonoInternacional } from "./telefono";
 import { usarBaseDePrueba, query } from "./pg";
 import { esComercial } from "./db";
 import { sincronizarConZoho, usarFetchDePrueba, vieneConGrupo, camposZoho, nombreCoincide, normalizar } from "./zoho";
@@ -10,6 +11,8 @@ let llamadas: { method: string; url: string; body: unknown }[] = [];
 let personas: Record<string, unknown>[] = [];
 let leads: Record<string, unknown>[] = [];
 let tokens = 0;
+let conPresupuesto = false; // Leads con los campos de presupuesto
+let rechazaPresupuesto = false;
 
 // Desplegables como los del CRM de Carlos V (recortados).
 const desplegables = (modulo: string) => ({
@@ -20,6 +23,7 @@ const desplegables = (modulo: string) => ({
     { api_name: "Pais_de_origen", pick_list_values: ["Italia", "Francia"].map((v) => ({ actual_value: v })) },
     { api_name: "Canal", pick_list_values: ["-None-", "B2B", "B2C"].map((v) => ({ actual_value: v })) },
     { api_name: "Lead_Source", pick_list_values: (modulo === "Leads" ? ["Evaluador de Nivel"] : ["App Carlos V Education"]).map((v) => ({ actual_value: v })) },
+    ...(modulo === "Leads" && conPresupuesto ? [{ api_name: "Presupuestos" }, { api_name: "ID_presupuesto_grupo" }] : []),
   ],
 });
 
@@ -49,6 +53,7 @@ const zohoSimulado = (async (input: RequestInfo | URL, init?: RequestInit) => {
     return r.length ? Response.json({ data: r, info: { more_records: false } }) : new Response(null, { status: 204 });
   }
   const reg = (body as { data: Record<string, unknown>[] }).data[0];
+  if (rechazaPresupuesto && reg.Presupuestos) return Response.json({ data: [{ status: "error", code: "INVALID_DATA", details: { api_name: "Presupuestos" } }] }, { status: 400 });
   if (method === "POST") {
     const id = `L${1000 + leads.length}`;
     tabla.push({ ...reg, id });
@@ -218,6 +223,48 @@ const escrituras = () => llamadas.filter((l) => l.method !== "GET" && !l.url.inc
   assert.equal(personas[0].Canal, "B2C");
   assert.equal(personas[0].ID_presupuesto_grupo, undefined);
   assert.equal(await esComercial("persona@test.com"), false);
+
+  // Presupuesto en Leads: sin los campos en Zoho no se envía; con ellos, sí; y si Zoho lo rechaza, el lead no se pierde.
+  const conId = { ...grupo, id_zoho: "1024966000053007002" };
+  reset();
+  await sincronizarConZoho({ email: "pre0@test.com", nombre: "Pia", apellidos: "Uno", grupo: conId });
+  assert.equal(leads[0].Presupuestos, undefined, "los campos aún no existen");
+  conPresupuesto = true;
+  usarFetchDePrueba(zohoSimulado);
+  reset();
+  await sincronizarConZoho({ email: "pre1@test.com", nombre: "Pia", apellidos: "Dos", grupo: conId });
+  assert.deepEqual(leads[0].Presupuestos, { id: "1024966000053007002" });
+  assert.equal(leads[0].ID_presupuesto_grupo, 990001);
+  reset();
+  leads.push(
+    { id: "30", Email: "pre2@test.com", First_Name: "Ana", Last_Name: "Bo", Canal: "B2B", Presupuestos: { id: "7" }, ID_presupuesto_grupo: 7 },
+    { id: "31", Email: "pre3@test.com", First_Name: "Eva", Last_Name: "Ca" },
+    { id: "32", Email: "pre4@test.com", First_Name: "Leo", Last_Name: "Di", Canal: "B2C" },
+  );
+  await sincronizarConZoho({ email: "pre2@test.com", nombre: "Ana", apellidos: "Bo", grupo: conId });
+  await sincronizarConZoho({ email: "pre3@test.com", nombre: "Eva", apellidos: "Ca", grupo: conId });
+  await sincronizarConZoho({ email: "pre4@test.com", nombre: "Leo", apellidos: "Di", grupo: conId });
+  assert.equal(leads[0].ID_presupuesto_grupo, 7, "no se pisa el presupuesto que ya tenía");
+  assert.equal(leads[1].ID_presupuesto_grupo, 990001);
+  assert.equal(leads[2].ID_presupuesto_grupo, undefined, "un lead B2C no gana presupuesto");
+  reset();
+  rechazaPresupuesto = true;
+  r = await sincronizarConZoho({ email: "pre5@test.com", nombre: "Pia", apellidos: "Tres", grupo: conId });
+  assert.equal(r.accion, "lead_creado");
+  assert.match(String(leads[0].Description), /presupuesto nº 990001/);
+  assert.equal(leads[0].Presupuestos, undefined);
+  rechazaPresupuesto = conPresupuesto = false;
+  usarFetchDePrueba(zohoSimulado);
+  tokens = 0; // al cambiar los campos se ha olvidado también el token
+
+  // Teléfono en formato internacional.
+  assert.equal(telefonoInternacional("600 11 12 22", "España"), "+34600111222");
+  assert.equal(telefonoInternacional("0034 600-111-222"), "+34600111222");
+  assert.equal(telefonoInternacional("+44 (0)20 7946 0958", "España"), "+442079460958");
+  assert.equal(telefonoInternacional("333 123 4567", "Italia"), null, "el prefijo no se adivina");
+  assert.equal(telefonoInternacional("+34 600 111", "España"), null, "incompleto");
+  assert.equal(camposZoho({ email: "a@b.es", telefono: "600 111 222", pais: "España" }, "leads").Phone, "+34600111222");
+  assert.equal(camposZoho({ email: "a@b.es", telefono: "333 123", pais: "Italia" }, "leads").Phone, "333 123", "no se pierde");
 
   // 6. «¿Vienes con un grupo o agencia?» = sí (Carlos V, 14/12): lead nuevo con Canal B2B; uno que existe, solo si no tenía.
   reset();

@@ -25,7 +25,7 @@ En el servidor van en `.env.local` (permisos 600). Plantilla: [`.env.example`](.
 | `ANTHROPIC_API_KEY` | Orientación y corrección abierta | Para la IA |
 | `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_ENV` | Pago con PayPal (`live` en producción; si no, sandbox) | Para cobrar |
 | `RETENCION_DIAS` | Borrado de datos personales de la entrada B (30 por defecto) | No |
-| `AUDIO_DIR`, `AUDIO_RETENCION_DIAS` | Grabaciones de la fase 2 (por defecto junto a la base de PGlite o en `.data/audios`, 7 días) | No |
+| `AUDIO_DIR`, `AUDIO_RETENCION_DIAS` | Grabaciones de la fase 2 (por defecto junto a la base de PGlite o en `.data/audios`, 365 días: un curso) | No |
 | `ELEVENLABS_API_KEY` | Voz de Cristina (cuenta de ElevenLabs de Awakelab); sin ella, la voz del navegador | No |
 | `VOZ_DIR` | Caché de los MP3 de Cristina (por defecto junto a la base de PGlite o en `.data/voz`) | No |
 | `ZOHO_CRM_CLIENT_ID`, `ZOHO_CRM_CLIENT_SECRET`, `ZOHO_CRM_REFRESH_TOKEN` | Escribir en el Zoho CRM de Carlos V desde el evaluador (`lib/zoho.ts`). Sin ellas no se escribe nada. El refresh token se genera con `node scripts/zoho-refresh-token.mjs` | Para sincronizar |

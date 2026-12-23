@@ -25,10 +25,11 @@ process.env.AUDIO_DIR = mkdtempSync(path.join(tmpdir(), "cve-audios-"));
   assert.equal(await borrarAudio(id), true);
   assert.equal(await leerAudio(id), null);
   assert.equal(readdirSync(process.env.AUDIO_DIR!).length, 0, "el fichero también se borra");
-  // Sin confirmar: fuera a los 7 días.
+  // Sin confirmar: se guardan un curso (365 días) y luego, fuera.
   const viejo = await guardarAudio(Buffer.from("x"), "audio/webm", { tarea: "O-A-1", email: "Ana@x.com" });
-  await query(`update audios set created_at = now() - interval '8 days' where id = $1`, [viejo]);
-  await guardarAudio(Buffer.from("y"), "audio/webm", { tarea: "O-A-1" });
+  await query(`update audios set created_at = now() - interval '366 days' where id = $1`, [viejo]);
+  const deEsteCurso = await guardarAudio(Buffer.from("y"), "audio/webm", { tarea: "O-A-1" });
+  await query(`update audios set created_at = now() - interval '300 days' where id = $1`, [deEsteCurso]);
   assert.equal(await purgarAudios(), 1);
   assert.equal((await listarAudios(null, null, 100, 0)).length, 1);
   assert.ok(!existsSync(path.join(process.env.AUDIO_DIR!, `${viejo}.webm`)));

@@ -1,7 +1,7 @@
 import { NextResponse, after } from "next/server";
 import { query } from "@/lib/pg";
 import { currentUser } from "@/lib/auth";
-import { idZohoValido, nivelMcer } from "@/lib/db";
+import { idZohoValido, nivelMcer, updateUser } from "@/lib/db";
 import { TAREAS_ESCRITAS, TAREAS_ORALES } from "@/lib/bancoCV";
 import { corregirEscrita, corregirOral, mediaRubricas, oralComoEscrita } from "@/lib/correccion";
 import { nivelFinal, type Rubrica } from "@/lib/nivelFinal";
@@ -77,6 +77,7 @@ export async function POST(req: Request) {
     [email, idZoho, final.nivel, !!user, JSON.stringify(detalle), await testBase(email, idZoho)]
   );
   if (audioId) await vincularAudios([audioId], ev.id, idZoho, email);
+  if (user) await updateUser(user.id, { profile: { ...user.profile, fase2At: new Date().toISOString() } }).catch((e) => console.error("[produccion] fase2At:", String(e))); // «Mi panel» deja de ofrecerla
   after(() => procesarTestsZoho()); // completa en Zoho la fila de su test (lib/zohoTest.ts)
 
   return NextResponse.json({

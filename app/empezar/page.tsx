@@ -8,6 +8,7 @@ import { Prospeccion } from "@/components/Prospeccion";
 import { useI18n } from "@/lib/i18n";
 import { SelectPais, SelectSexo } from "@/components/CamposPersona";
 import { esMenor } from "@/lib/edad";
+import { telefonoInternacional } from "@/lib/telefono";
 import { useAuth } from "@/lib/useAuth";
 import type { Depth } from "@/lib/adaptive";
 import { useDelNavegador } from "@/lib/navegador";
@@ -58,6 +59,7 @@ export default function EmpezarPage() {
     if (llegada === null) return setErr(t("reg.arrivalQ"));
     if (llegada && !fechaLlegada) return setErr(t("reg.arrivalDate"));
     if (!consent) return setErr(t("auth.errConsent"));
+    if (!telefonoInternacional(form.phone, form.country)) return setErr(t("form.phoneIntl"));
     if (esMenor(form.birthDate)) return setErr(t("form.minor14"));
     setLoading(true);
     const res = await register({ ...form, lang, consent, grupo: conGrupo ? grupoGuardado() ?? undefined : undefined, profile: { ...profile, fromAgency: conGrupo || !!fromAgency, groupReason: !conGrupo && fromAgency ? groupReason || undefined : undefined, arrivalPlanned: llegada, arrivalDate: llegada ? fechaLlegada : undefined } });

@@ -1,6 +1,7 @@
 // Edad mínima para registrarse uno mismo por la web. En España, por debajo de 14 años el
-// consentimiento lo dan los padres (LOPDGDD, art. 7): los menores hacen el test con el enlace
-// que les manda su colegio o agencia desde Zoho (entrada A), que no recoge datos personales.
+// consentimiento lo dan los padres (LOPDGDD, art. 7): los menores hacen el test con el enlace de su
+// colegio o agencia. Con el del grupo (?grupo=) sí se recogen y se envían a Zoho sus datos, porque el
+// colegio tiene el consentimiento de las familias (23/12/2026). Por libre, no; tampoco crean cuenta.
 export const EDAD_MINIMA = 14;
 
 /** Años cumplidos a partir de "AAAA-MM-DD"; null si la fecha no es válida o es futura. */

@@ -15,6 +15,7 @@ import { Lion } from "@/components/Logo";
 import { useI18n } from "@/lib/i18n";
 import { SelectPais, SelectSexo } from "@/components/CamposPersona";
 import { esMenor } from "@/lib/edad";
+import { telefonoInternacional } from "@/lib/telefono";
 import { useAuth } from "@/lib/useAuth";
 import { useTTS } from "@/lib/speech";
 import { alternarLectura, SelectorVoz } from "@/components/test/VoiceControls";
@@ -91,7 +92,9 @@ export default function TestAdaptativoPage() {
   const [fechaLlegada, setFechaLlegada] = useState("");
   // Consentimiento de voz e IA, obligatorio para todos antes de empezar (informe 23/10, 2.4.A).
   const [consentVoz, setConsentVoz] = useState(false);
-  const menor = esMenor(person.birthDate);
+  // Menor de 14 por libre. Con el enlace de su grupo sigue el camino normal: el colegio tiene el consentimiento (23/12/2026).
+  const menor = esMenor(person.birthDate) && !grupo;
+  const telefonoOk = !!telefonoInternacional(person.phone, person.country);
   // Con el enlace de un grupo ya se sabe que viene con un grupo; si no, la pregunta (y el motivo si dice que sí).
   const agenciaOk = !!grupo || (fromAgency !== null && (!fromAgency || !!groupReason));
   // Menor de 14 sin enlace de su colegio (p. ej. en la feria): test sin datos personales ni grabación de voz;
@@ -99,6 +102,7 @@ export default function TestAdaptativoPage() {
   const [anonimoMenor, setAnonimoMenor] = useState(false);
   const datosOk =
     (["name", "lastName", "phone", "country", "originCountry", "sex", "birthDate"] as const).every((k) => person[k].trim()) &&
+    telefonoOk &&
     /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(person.email.trim()) &&
     agenciaOk &&
     llegada !== null &&
@@ -120,7 +124,7 @@ export default function TestAdaptativoPage() {
     ...(formulario
       ? [
           ...(["name", "lastName", "email", "phone", "country", "originCountry", "sex", "birthDate"] as const).filter((k) =>
-            k === "email" ? !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(person.email.trim()) : !person[k].trim(),
+            k === "email" ? !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(person.email.trim()) : k === "phone" ? !telefonoOk : !person[k].trim(),
           ),
           menor && !anonimoMenor && "menor",
           ...(sinDatos
@@ -147,7 +151,12 @@ export default function TestAdaptativoPage() {
   const current = state ? actual(state) : null;
   const [chosen, setChosen] = useState<number | string | null>(null); // índice de la opción o texto de la abierta
   const [velocidad, setVelocidad] = useState(1); // comprensión auditiva: 0,85x – 1,1x (informe del 23/10)
-  const respondida = chosen != null && (typeof chosen === "number" || chosen.trim() !== "");
+  // Comprensión auditiva: no se puede responder sin haber puesto el audio (Carlos V, 23/12/2026). Se apunta por audio, no
+  // por pregunta: el mismo sirve para todo un bloque.
+  const [oidos, setOidos] = useState<string[]>([]);
+  const idAudio = current?.audio ? (current.audio.src ?? current.audio.guion) : null;
+  const faltaOir = !!idAudio && !oidos.includes(idAudio);
+  const respondida = !faltaOir && chosen != null && (typeof chosen === "number" || chosen.trim() !== "");
   const [resultado, setResultado] = useState<{ nivel: string; partes: ReturnType<typeof resumen> } | null>(null);
   const loggedRef = useRef(false);
 
@@ -180,6 +189,7 @@ export default function TestAdaptativoPage() {
       .then((d) => d.items ?? [])
       .catch(() => []);
     loggedRef.current = false;
+    setOidos([]);
     setState(iniciar(extra));
     setChosen(null);
     setPhase("run");
@@ -359,6 +369,7 @@ export default function TestAdaptativoPage() {
                           className="w-full rounded-xl border border-[var(--color-line)] bg-white px-3 py-2 outline-none focus:border-brand"
                         />
                       )}
+                      {k === "phone" && person.phone.trim() && !telefonoOk && <span className="mt-1 block text-xs text-ink-soft">{t("form.phoneIntl")}</span>}
                     </label>
                   ))}
                 </div>
@@ -495,7 +506,7 @@ export default function TestAdaptativoPage() {
               <p className="mb-4">
                 <span className="chip !border-brand text-brand">{tr(lang, "nivelPregunta", { level: current.level })}</span>
               </p>
-              <CVView key={current.id} q={current} onSpeak={speak} tts={tts} lang={lang} velocidad={velocidad} setVelocidad={setVelocidad} />
+              <CVView key={current.id} q={current} onSpeak={speak} tts={tts} lang={lang} velocidad={velocidad} setVelocidad={setVelocidad} onOido={() => idAudio && setOidos((o) => (o.includes(idAudio) ? o : [...o, idAudio]))} />
 
               {current.accept ? (
                 <input
@@ -523,7 +534,7 @@ export default function TestAdaptativoPage() {
             <button onClick={submit} disabled={!respondida} className="btn btn-primary mt-6 w-full text-base disabled:opacity-40">
               {tr(lang, "next")} →
             </button>
-            <p className="mt-3 text-center text-xs text-ink-soft">{tr(lang, "runHint")}</p>
+            <p className="mt-3 text-center text-xs text-ink-soft">{tr(lang, faltaOir ? "oyePrimero" : "runHint")}</p>
           </div>
         )}
 
@@ -622,8 +633,10 @@ function Velocidad({ value, onChange, lang }: { value: number; onChange: (v: num
 }
 
 // Pregunta del test de Carlos V: instrucción, texto o audio, enunciado. La respuesta (opción o texto) va debajo.
-function CVView({ q, onSpeak, tts, lang, velocidad, setVelocidad }: { q: CVItem; onSpeak: (t: string) => void; tts: ReturnType<typeof useTTS>; lang: string; velocidad: number; setVelocidad: (v: number) => void }) {
+function CVView({ q, onSpeak, tts, lang, velocidad, setVelocidad, onOido }: { q: CVItem; onSpeak: (t: string) => void; tts: ReturnType<typeof useTTS>; lang: string; velocidad: number; setVelocidad: (v: number) => void; onOido: () => void }) {
   const audioRef = useRef<HTMLAudioElement>(null);
+  const [falla, setFalla] = useState(false); // el fichero no carga: se lee el guion con la voz de la web
+  const src = falla ? null : q.audio?.src;
   const { t } = useI18n();
   useEffect(() => {
     if (audioRef.current) audioRef.current.playbackRate = velocidad;
@@ -634,15 +647,15 @@ function CVView({ q, onSpeak, tts, lang, velocidad, setVelocidad }: { q: CVItem;
       {q.text && <blockquote className="mb-4 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bone)] p-4 text-[15px] leading-relaxed">{q.text}</blockquote>}
       {q.audio && (
         <div className="mb-5 text-center">
-          {q.audio.src ? (
-            <audio ref={audioRef} src={q.audio.src} controls preload="auto" className="w-full" onLoadedMetadata={(e) => (e.currentTarget.playbackRate = velocidad)} />
+          {src ? (
+            <audio ref={audioRef} src={src} controls preload="auto" className="w-full" onPlaying={onOido} onError={() => setFalla(true)} onLoadedMetadata={(e) => (e.currentTarget.playbackRate = velocidad)} />
           ) : (
-            <button onClick={() => alternarLectura(tts, () => onSpeak(q.audio!.guion))} className="btn btn-dark">
+            <button onClick={() => { onOido(); alternarLectura(tts, () => onSpeak(q.audio!.guion)); }} className="btn btn-dark">
               {tts.speaking && !tts.paused ? `⏸️ ${t("test.pauseAudio")}` : tts.paused ? `▶️ ${t("test.resumeAudio")}` : `🔊 ${tr(lang, "listenBtn")}`}
             </button>
           )}
           <Velocidad value={velocidad} onChange={setVelocidad} lang={lang} />
-          {!q.audio.src && <SelectorVoz className="mt-3" />}
+          {!src && <SelectorVoz className="mt-3" />}
         </div>
       )}
       {q.context && <p className="mb-2 text-sm text-ink-soft">{q.context}</p>}

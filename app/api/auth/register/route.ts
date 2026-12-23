@@ -61,7 +61,7 @@ export async function POST(req: Request) {
       nacionalidad: extra.originCountry ?? null,
       sexo: extra.sexo ?? null,
       con_grupo: conGrupo,
-      grupo: grupo ? { codigo: grupo.codigo, nombre: grupo.nombre, colegio: grupo.colegio, presupuesto: grupo.presupuesto } : null,
+      grupo,
     })
   );
 

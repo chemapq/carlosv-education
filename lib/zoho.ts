@@ -26,6 +26,8 @@
 // de grupos. Como el enlace no verifica quién es, nunca cambia una ficha que ya existe: el lead nuevo
 // va con Canal B2B y en la descripción el grupo y su presupuesto; un lead que ya existe recibe Canal B2B
 // solo si lo tenía vacío. En la web queda como B2B (sin cursos ni pago), con el presupuesto del programa.
+// Si en Leads existen los campos «Presupuestos» (búsqueda) e «ID_presupuesto_grupo» (número), también se rellenan
+// y, con el mapeo de la conversión, pasan solos a la Persona (petición a Carlos V, 23/12/2026). Sin ellos, solo el texto.
 //
 // «¿Vienes con un grupo o agencia?» = sí → el lead nuevo va con Canal B2B (Carlos V, 14/12/2026); un lead
 // que ya existe, solo si lo tenía vacío. La web sigue igual (lo que dice el alumno no lo convierte en B2B allí).
@@ -38,6 +40,7 @@
 
 import { marcarCanal } from "./api-v1";
 import { query } from "./pg";
+import { telefonoInternacional } from "./telefono";
 
 export type DatosEvaluador = {
   email: string;
@@ -51,7 +54,7 @@ export type DatosEvaluador = {
   campana?: string | null; // utm_campaign
   con_grupo?: boolean | null; // contestó que viene con un grupo o agencia
   acepta_tc?: boolean | null; // aceptó la privacidad y la evaluación con IA y voz (obligatorio para dejar datos)
-  grupo?: { codigo: string; nombre: string; colegio: string; presupuesto: string | null } | null; // enlace del grupo
+  grupo?: { codigo: string; nombre: string; colegio: string; presupuesto: string | null; id_zoho?: string | null } | null; // enlace del grupo
 };
 
 export type ResultadoZoho =
@@ -86,7 +89,7 @@ export function camposZoho(d: DatosEvaluador, modulo: "personas" | "leads"): Rec
     Email: d.email,
     First_Name: d.nombre,
     Last_Name: d.apellidos,
-    Phone: d.telefono,
+    Phone: telefonoInternacional(d.telefono, d.pais) ?? d.telefono, // sin prefijo reconocible, tal como lo escribió
     // Personas usa el campo estándar; Leads, uno propio.
     [modulo === "personas" ? "Date_of_Birth" : "Fecha_de_nacimiento"]: fecha,
     Sexo: d.sexo ? SEXO_ZOHO[d.sexo] : null,
@@ -122,6 +125,7 @@ const PERSONAS = "Contacts";
 const LEADS = "Leads";
 const CAMPO_PRESUPUESTO = "ID_presupuesto_grupo";
 const CAMPO_CANAL = "Canal";
+const CAMPO_BUSQUEDA_PRESUPUESTO = "Presupuestos";
 
 export const zohoActivo = () => config() !== null;
 
@@ -141,7 +145,7 @@ const reintentableHttp = (status: number) => status === 401 || status === 408 ||
 let fetchImpl: typeof fetch = (...a) => fetch(...a);
 let token: { valor: string; caduca: number } | null = null;
 let renovando: Promise<string> | null = null;
-const opciones = new Map<string, { valores: Map<string, Set<string>>; caduca: number }>();
+const opciones = new Map<string, { valores: Map<string, Set<string>>; campos: Set<string>; caduca: number }>();
 
 /** Solo tests: sustituye fetch y olvida token y desplegables. */
 export function usarFetchDePrueba(f: typeof fetch) {
@@ -179,22 +183,23 @@ export async function crm(c: Config, method: string, ruta: string, body?: unknow
   return json;
 }
 
-/** Valores admitidos por los desplegables del módulo (caché de 1 hora). */
-async function valoresDesplegables(c: Config, modulo: string): Promise<Map<string, Set<string>>> {
+/** Campos del módulo y valores admitidos por sus desplegables (caché de 1 hora). */
+async function camposDelModulo(c: Config, modulo: string): Promise<{ valores: Map<string, Set<string>>; campos: Set<string> }> {
   const cache = opciones.get(modulo);
-  if (cache && cache.caduca > Date.now()) return cache.valores;
+  if (cache && cache.caduca > Date.now()) return cache;
   const json = await crm(c, "GET", `settings/fields?module=${encodeURIComponent(modulo)}`);
   const campos = (json?.fields as { api_name: string; pick_list_values?: { actual_value: string }[] }[] | undefined) ?? [];
   const valores = new Map(
     campos.filter((f) => DESPLEGABLES.includes(f.api_name)).map((f) => [f.api_name, new Set((f.pick_list_values ?? []).map((p) => p.actual_value))])
   );
-  opciones.set(modulo, { valores, caduca: Date.now() + 3_600_000 });
-  return valores;
+  const r = { valores, campos: new Set(campos.map((f) => f.api_name)), caduca: Date.now() + 3_600_000 };
+  opciones.set(modulo, r);
+  return r;
 }
 
 /** Quita los valores de desplegable que Zoho no tiene (rechazaría o crearía valores nuevos). */
 export async function soloValoresValidos(c: Config, modulo: string, campos: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const valores = await valoresDesplegables(c, modulo);
+  const { valores } = await camposDelModulo(c, modulo);
   const fuera: string[] = [];
   const limpio = Object.fromEntries(
     Object.entries(campos).filter(([k, v]) => {
@@ -323,9 +328,13 @@ async function identificar(c: Config, d: DatosEvaluador): Promise<{ segura: Enco
   const anadir = (e: Encontrado) => !posibles.some((p) => p.registro.id === e.registro.id) && posibles.push(e);
   // 2. Teléfono (puede haber cambiado de email).
   if (d.telefono && d.telefono.replace(/\D/g, "").length >= 6) {
+    // Como lo escribió y en formato internacional: las fichas antiguas lo tienen de cualquier manera.
+    const telefonos = new Set([d.telefono, telefonoInternacional(d.telefono, d.pais) ?? d.telefono]);
     for (const m of MODULOS) {
-      for (const r of await buscar(c, m.api, { phone: d.telefono }, campos(m))) {
-        if (fechaCompatible(d, r, m.fecha) && (nombreCoincide(d, r) || fechaCoincide(d, r, m.fecha))) anadir({ modulo: m, registro: r, por: "telefono" });
+      for (const phone of telefonos) {
+        for (const r of await buscar(c, m.api, { phone }, campos(m))) {
+          if (fechaCompatible(d, r, m.fecha) && (nombreCoincide(d, r) || fechaCoincide(d, r, m.fecha))) anadir({ modulo: m, registro: r, por: "telefono" });
+        }
       }
     }
   }
@@ -363,6 +372,28 @@ async function recordarFicha(email: string, modulo: string, id: string) {
 export const textoGrupo = (g: NonNullable<DatosEvaluador["grupo"]>) =>
   `Evaluador de nivel: enlace del grupo «${g.nombre}» (${g.colegio}; código ${g.codigo}${g.presupuesto ? `; presupuesto nº ${g.presupuesto}` : "; sin presupuesto vinculado"}).`;
 
+/** Presupuesto del enlace del grupo, en los campos que ya existan en Leads (los crea Carlos V). */
+async function presupuestoDeLead(c: Config, g: DatosEvaluador["grupo"]): Promise<Record<string, unknown>> {
+  if (!g) return {};
+  const { campos } = await camposDelModulo(c, LEADS);
+  const f: Record<string, unknown> = {};
+  if (g.id_zoho && campos.has(CAMPO_BUSQUEDA_PRESUPUESTO)) f[CAMPO_BUSQUEDA_PRESUPUESTO] = { id: g.id_zoho };
+  if (g.presupuesto && Number.isFinite(Number(g.presupuesto)) && campos.has(CAMPO_PRESUPUESTO)) f[CAMPO_PRESUPUESTO] = Number(g.presupuesto);
+  return f;
+}
+
+/** Guarda un lead con su presupuesto; si Zoho lo rechaza (p. ej. un presupuesto borrado), sin él: el lead no se pierde. */
+async function guardarLead(c: Config, method: "POST" | "PUT", lead: Record<string, unknown>, presupuesto: Record<string, unknown>): Promise<string> {
+  if (!Object.keys(presupuesto).length) return guardar(c, method, LEADS, lead);
+  try {
+    return await guardar(c, method, LEADS, { ...lead, ...presupuesto });
+  } catch (e) {
+    if (!(e instanceof ErrorZoho) || e.reintentable) throw e;
+    console.warn("[zoho] lead sin presupuesto, Zoho lo rechaza:", e.message);
+    return guardar(c, method, LEADS, lead);
+  }
+}
+
 /** Busca a la persona en Zoho y crea o actualiza su ficha según las reglas de arriba. */
 export async function sincronizarConZoho(d: DatosEvaluador): Promise<ResultadoZoho> {
   const c = config();
@@ -381,7 +412,12 @@ export async function sincronizarConZoho(d: DatosEvaluador): Promise<ResultadoZo
     // Viene con un grupo (enlace o respuesta) y es un lead que ya existe: Canal B2B solo si no tenía.
     if ((d.grupo || d.con_grupo) && modulo.nombre === "Leads" && vacio(registro[CAMPO_CANAL])) base[CAMPO_CANAL] = "B2B";
     const cambios = sinEmail(await soloValoresValidos(c, modulo.api, base));
-    if (Object.keys(cambios).length) await guardar(c, "PUT", modulo.api, { id: registro.id, ...cambios });
+    if (modulo.nombre === "Leads") {
+      // El presupuesto, como el canal: solo si estaba vacío, y no en un lead que ya es B2C.
+      let presupuesto = registro[CAMPO_CANAL] === "B2C" ? {} : await presupuestoDeLead(c, d.grupo);
+      if (Object.keys(presupuesto).length) presupuesto = soloVacios(presupuesto, (await leer(c, LEADS, registro.id, Object.keys(presupuesto))) ?? {});
+      if (Object.keys({ ...cambios, ...presupuesto }).length) await guardarLead(c, "PUT", { id: registro.id, ...cambios }, presupuesto);
+    } else if (Object.keys(cambios).length) await guardar(c, "PUT", modulo.api, { id: registro.id, ...cambios });
     await recordarFicha(email, modulo.api, registro.id);
     if (modulo.nombre === "Leads") {
       if (d.grupo) await marcarCanal(email, "B2B", d.grupo.presupuesto);
@@ -409,7 +445,7 @@ export async function sincronizarConZoho(d: DatosEvaluador): Promise<ResultadoZo
     notas.push(...posibles.slice(0, 10).map((p) => textoDuplicado({ modulo: p.modulo.nombre, id: p.registro.id, por: p.por })));
   }
   if (notas.length) nuevo.Description = notas.join("\n");
-  const id = await guardar(c, "POST", LEADS, nuevo);
+  const id = await guardarLead(c, "POST", nuevo, await presupuestoDeLead(c, d.grupo));
   await recordarFicha(email, LEADS, id);
   if (d.grupo) await marcarCanal(email, "B2B", d.grupo.presupuesto);
   if (!posibles.length) return { accion: "lead_creado", id };

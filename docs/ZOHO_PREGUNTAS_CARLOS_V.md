@@ -10,7 +10,7 @@
 2. **Nivel Solicitado** -> Los Leads tienen el campo «Nivel Solicitado» (A1–C2, Nativo). ¿Lo rellenamos con el nivel que da el test, o es el nivel que pide el alumno y no lo tocamos?
    - No sale en el listado de campos: no lo tocamos.
 3. **Grabaciones de la fase 2** -> ¿Ponemos el enlace a la grabación en «Enlace Grabación Oral» del subformulario? Hoy se borran a los 7 días. ¿Cuánto tiempo hay que guardarlas?
-   - **Respuesta (listado):** sí, en `Enlace_Grabacion_Oral`. Hecho: el enlace lleva a la grabación en la app y pide sesión de profesor. **Sigue abierto:** la app borra las grabaciones a los 7 días, así que el enlace deja de funcionar. Hay que acordar cuánto tiempo se guardan.
+   - **Respuesta (listado):** sí, en `Enlace_Grabacion_Oral`. Hecho: el enlace lleva a la grabación en la app y pide sesión de profesor. **Decidido (23/12):** se guardan un curso (365 días).
 4. **Corrección de la fase 2** -> ¿Enviamos el texto del alumno a «Texto Expresión Escrita», la pre-corrección a «Precorrección IA» y el estado a «Estado Corrección»? «Profesor Revisor» tiene que ser un usuario de Zoho. ¿Los profesores tienen usuario en Zoho?
    - **Respuesta (listado):** sí a los tres primeros; hecho. `Profesor_Revisor` lo marcan «No estoy seguro»: no se rellena; el nombre del profesor va en «Precorrección IA».
 
@@ -28,7 +28,13 @@
    - **Respuesta:** que se ponga B2B. Hecho (14/12).
 9. **Enlace del test por grupo** -> Quien entra con el enlace de su viaje llega con Canal = B2B y el grupo y el presupuesto en la descripción, y la web no le ofrece cursos. ¿Os parece bien? ¿Las agencias necesitan un único enlace para todos sus viajes? ¿Activamos el gestor de grupos en producción?
 10. **Menores de 14 años** -> Hoy no se recogen sus datos. Si entran con el enlace de su colegio (que tiene el consentimiento de las familias), ¿se recogen?
+   - **Decidido (23/12):** sí, solo con el enlace de su grupo. Por libre siguen sin recogerse. Falta que Carlos V confirme que el consentimiento de los colegios cubre la voz y la corrección con IA.
 11. **Canal B2C automático** -> Algunos leads aparecen en Zoho con Canal = B2C aunque la app no lo envía. ¿Tenéis una regla automática que lo pone? ¿Con qué criterio?
+18. **Presupuesto del alumno que entra con el enlace del grupo** -> Hoy se crea un lead con el presupuesto solo como texto en «Descripción» («… presupuesto nº 990001»). Los Leads no tienen campo de presupuesto, y en Personas («Presupuesto Participante actual», «ID presupuesto Grupo») solo lo rellena el gestor de grupos. ¿Cómo queréis que quede unido a su presupuesto?
+   - **a)** Se queda como lead y el presupuesto se asigna al convertirlo en Persona (a mano o con una regla vuestra). En la app no cambia nada.
+   - **b)** Con el enlace se crea directamente una Persona con el presupuesto y el «ID presupuesto Grupo» rellenos. Riesgo: cualquiera que tenga el enlace entra en el presupuesto sin que nadie lo revise.
+   - **c)** Creáis en Leads un campo de búsqueda a Presupuestos y lo añadís al mapeo de la conversión. La app lo rellena con el presupuesto del enlace y, al convertir el lead, pasa solo a la Persona. **Es la que recomendamos.**
+   - **Decidido (23/12):** la c). La petición a Carlos V está en `docs/PREGUNTAS_CARLOS_V.md` de zoho-moodle-bridge, punto 5. La app ya los rellena en cuanto existan (los detecta sola, en menos de una hora).
 
 ## Fichas que ya existen en Zoho
 

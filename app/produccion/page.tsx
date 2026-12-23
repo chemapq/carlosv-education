@@ -49,25 +49,34 @@ export default function ProduccionPage() {
   const [error, setError] = useState(false);
   const stt = useSTT();
 
+  function preparar(n: string) {
+    setNivel(n);
+    if (!(n in TAREAS_ESCRITAS)) return;
+    setEscritas([azar(TAREAS_ESCRITAS[n as Cefr])]);
+    setOral(azar(TAREAS_ORALES[n as Cefr]));
+  }
+
   // Datos del test adaptativo (localStorage) y tareas al azar: solo en el navegador, tras montar.
   useEffect(() => {
     queueMicrotask(() => {
       try {
         // Un menor que hizo el test sin datos no hace aquí la fase 2 (no se graba su voz).
         const n = localStorage.getItem("cve_menor") ? null : localStorage.getItem("cve_level");
-        setNivel(n);
+        if (n) preparar(n);
         const r = JSON.parse(localStorage.getItem("cve_adaptive_result") || "null");
         if (typeof r?.avgTheta === "number") setTheta(r.avgTheta);
         setIdZoho(localStorage.getItem("cve_zoho_id"));
         setPerson(JSON.parse(localStorage.getItem("cve_person") || "{}") ?? {});
         setConsentVoz(!!localStorage.getItem("cve_consent_voz"));
-        if (n && n in TAREAS_ESCRITAS) {
-          setEscritas([azar(TAREAS_ESCRITAS[n as Cefr])]);
-          setOral(azar(TAREAS_ORALES[n as Cefr]));
-        }
       } catch {}
     });
   }, []);
+
+  // Desde «Mi panel» en otro navegador no está el test guardado: vale el nivel de su cuenta (23/12/2026).
+  const nivelCuenta = user?.result?.level;
+  useEffect(() => {
+    if (!nivel && nivelCuenta) queueMicrotask(() => preparar(nivelCuenta));
+  }, [nivel, nivelCuenta]);
 
   async function enviar() {
     setPaso("enviando");

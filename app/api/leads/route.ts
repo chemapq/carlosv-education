@@ -78,14 +78,14 @@ export async function POST(req: Request) {
   if (!lead.email && !lead.phone && !lead.name) {
     return NextResponse.json({ ok: false, error: "empty" }, { status: 400 });
   }
-  // Menores de 14: no se recogen sus datos por la web (entran con el enlace de su colegio o agencia).
-  if (esMenor(lead.birthDate)) return NextResponse.json({ ok: false, error: "menor" }, { status: 400 });
-
   const email = txt(lead.email)?.toLowerCase() ?? null;
   const stage = lead.stage === "result" ? "result" : "start";
   // Enlace del grupo: el código se comprueba aquí (programa abierto o cerrado del gestor). Si vale, viene con ese grupo.
   const grupo = grupoActivo() && lead.grupo ? await programaPorEnlace(lead.grupo).catch(() => null) : null;
   if (grupo) lead.fromAgency = true;
+  // Menores de 14: solo con el enlace de su grupo, porque el colegio tiene el consentimiento de las familias
+  // (23/12/2026). Por libre no se recogen sus datos.
+  if (esMenor(lead.birthDate) && !grupo) return NextResponse.json({ ok: false, error: "menor" }, { status: 400 });
   try {
     await query(
       `insert into leads (name, last_name, email, phone, country, birth_date, level, "grammarPercent", pronunciation, goals, lang, stage, from_agency, group_reason, arrival_planned, arrival_date, utm, origin_country, sexo, grupo)
@@ -142,7 +142,7 @@ export async function POST(req: Request) {
           con_grupo: lead.fromAgency === true, // Carlos V, 14/12: el lead nuevo va como B2B
           // El test no deja seguir sin aceptar la privacidad y la evaluación con IA y voz.
           acepta_tc: stage === "result" && detalle?.consentimiento_voz === true,
-          grupo: grupo ? { codigo: grupo.codigo, nombre: grupo.nombre, colegio: grupo.colegio, presupuesto: grupo.presupuesto } : null,
+          grupo,
         });
         await procesarTestsZoho(); // el resultado, a la ficha que se acaba de crear o actualizar
       });

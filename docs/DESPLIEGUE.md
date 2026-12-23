@@ -192,5 +192,5 @@ y los mismos pasos.
 - `.env.local` con permisos 600; el puerto 3018 cerrado hacia fuera (escucha en `127.0.0.1`).
 - `/var/lib/carlosv-education` con permisos 700: guarda audios de alumnos y documentos de los grupos.
 - Copias de seguridad: la base (PostgreSQL, o la carpeta de PGlite con la app parada) y
-  `/var/lib/carlosv-education/grupos`. La voz se regenera sola y los audios se borran a los 7 días.
+  `/var/lib/carlosv-education/grupos`. La voz se regenera sola y los audios se borran al año (`AUDIO_RETENCION_DIAS`, 365).
 - Los registros llevan emails de alumnos: no enviarlos a servicios de terceros.

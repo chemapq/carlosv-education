@@ -1,8 +1,8 @@
 // ============================================================
 // Grabaciones de la expresión oral (fase 2). Acordado con Carlos V el 23/10:
-// · Se guardan aquí (AUDIO_DIR, por defecto junto a la base de PGlite, o .data/audios) solo hasta que Zoho se las lleva.
-// · Zoho las lista y descarga por la API v1 y confirma con DELETE: entonces se borran.
-// · Como mucho AUDIO_RETENCION_DIAS (7) aunque nadie las haya descargado.
+// · Se guardan aquí (AUDIO_DIR, por defecto junto a la base de PGlite, o .data/audios); el enlace de la ficha de Zoho las abre.
+// · Si Zoho las descarga por la API v1 y confirma con DELETE, se borran.
+// · Como mucho AUDIO_RETENCION_DIAS: 365, un curso (23/12/2026; antes, 7).
 // El nombre de descarga identifica al alumno y la evaluación: <ID de Zoho o email>_<evaluación>_<fecha>.<ext>.
 // ============================================================
 
@@ -13,7 +13,7 @@ import { query } from "./pg";
 
 export const MAX_BYTES = 12 * 1024 * 1024; // 3 min de opus son ~1,5 MB; margen para otros formatos
 export const audioDir = () => process.env.AUDIO_DIR || (process.env.PGLITE_DIR ? path.join(path.dirname(process.env.PGLITE_DIR), "audios") : ".data/audios");
-export const retencionAudios = () => Math.max(1, Number(process.env.AUDIO_RETENCION_DIAS) || 7);
+export const retencionAudios = () => Math.max(1, Number(process.env.AUDIO_RETENCION_DIAS) || 365);
 
 const EXT: Record<string, string> = { "audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/mpeg": "mp3", "audio/wav": "wav" };
 export const mimeValido = (m: string) => m.split(";")[0].trim() in EXT;

@@ -6,9 +6,10 @@ import Link from "next/link";
 import { SiteHeader } from "@/components/SiteHeader";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/useAuth";
+import { tr } from "@/lib/adaptiveI18n";
 
 export default function PanelPage() {
-  const { t, dir } = useI18n();
+  const { t, dir, lang } = useI18n();
   const { user, loading, refresh } = useAuth();
   const router = useRouter();
   const [zoom, setZoom] = useState<string | null>(null); // imagen ampliada (DNI / selfie)
@@ -34,6 +35,9 @@ export default function PanelPage() {
   const objLabel = user.profile?.objective ? t(`obj.${user.profile.objective}`) : "—";
   const level = user.result?.level;
   const history = (user.results && user.results.length ? user.results : user.result ? [user.result] : []).slice().reverse();
+
+  // Escrita y oral pendientes: no las ha hecho desde su último test (Carlos V, 23/12/2026: no había cómo retomarlas).
+  const faltaFase2 = !!level && !(user.profile?.fase2At && user.profile.fase2At >= (user.result?.at ?? ""));
 
   const services = [
     { icon: "📚", title: t("panel.svcFormacion"), desc: t("panel.svcFormacionDesc") },
@@ -185,7 +189,8 @@ export default function PanelPage() {
           </div>
         )}
         {level && (
-          <div className="mt-8">
+          <div className="mt-8 flex flex-wrap gap-3">
+            {faltaFase2 && <Link href="/produccion" className="btn btn-primary">✍️ {tr(lang, "ctaProduccion")}</Link>}
             <Link href="/test-adaptativo" className="btn btn-ghost">{t("panel.retest")}</Link>
           </div>
         )}
