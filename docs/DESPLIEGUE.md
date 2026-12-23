@@ -68,7 +68,7 @@ Lo mínimo:
 | `SUPERADMIN_PASSWORD` | la del superadmin (`SUPERADMIN_EMAIL`, por defecto `super@carlosv.education`) |
 | `ZOHO_CRM_CLIENT_ID`, `ZOHO_CRM_CLIENT_SECRET`, `ZOHO_CRM_REFRESH_TOKEN` | del Self Client de Zoho |
 | `ZOHO_CRM_API_URL` | `https://sandbox.zohoapis.eu` en QA, `https://www.zohoapis.eu` en producción |
-| `GRUPOS_ACTIVO` | `1` para el gestor de grupos |
+| `GRUPOS_ACTIVO` | `1` para que funcione el enlace de grupo del test (`/test-adaptativo?grupo=…`). Las pantallas del gestor siguen ocultas sin `NEXT_PUBLIC_GESTOR_GRUPOS=1` |
 
 Para cobrar, IA y voz: `STRIPE_SECRET_KEY`, `PAYPAL_*` (`PAYPAL_ENV=live` en producción),
 `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`. Para que Zoho llame a la app: `ZOHO_API_KEY`.

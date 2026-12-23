@@ -31,7 +31,8 @@ En el servidor van en `.env.local` (permisos 600). Plantilla: [`.env.example`](.
 | `ZOHO_CRM_CLIENT_ID`, `ZOHO_CRM_CLIENT_SECRET`, `ZOHO_CRM_REFRESH_TOKEN` | Escribir en el Zoho CRM de Carlos V desde el evaluador (`lib/zoho.ts`). Sin ellas no se escribe nada. El refresh token se genera con `node scripts/zoho-refresh-token.mjs` | Para sincronizar |
 | `URL_PUBLICA` | Dominio público con `https://` (enlaces de grupos, vuelta de Stripe y PayPal) | Sí |
 | `SUPERADMIN_EMAIL` | Email del superadmin (por defecto `super@carlosv.education`) | No |
-| `GRUPOS_ACTIVO`, `GRUPOS_DIR` | `1` activa el gestor de grupos; carpeta de sus documentos (por defecto junto a la base de PGlite o en `.data/grupos`) | Para el gestor |
+| `GRUPOS_ACTIVO`, `GRUPOS_DIR` | `1` activa el gestor de grupos; carpeta de sus documentos (por defecto junto a la base de PGlite o en `.data/grupos`). También hace falta para el enlace de grupo del test (`?grupo=`) | Para el enlace de grupo |
+| `NEXT_PUBLIC_GESTOR_GRUPOS` | `1` **al compilar** enseña las pantallas del gestor de grupos (`/admin/grupos`, `/grupos`, `/programa`). Sin ella están ocultas y redirigen; hoy no se pone en ningún servidor | No |
 | `MAP_ACTIVO`, `MAP_API_KEY`, `MAP_EMPRESA_ID`, `MAP_TAXONOMY_ID`, `MAP_BASE_URL` | Conexión con MAP (Mindcolab); `MAP_ACTIVO=1` para activarla | No |
 | `CVE_CLAUDE_MODEL`, `CVE_GRADER_MODEL`, `MODELO_VOZ`, `ELEVEN_URL` | Cambiar los modelos de IA y de voz | No |
 | `ZOHO_CRM_ACCOUNTS_URL`, `ZOHO_CRM_API_URL`, `ZOHO_CRM_VERSION` | Región y versión (por defecto `https://accounts.zoho.eu`, `https://www.zohoapis.eu`, `v8`) | No |

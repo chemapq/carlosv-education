@@ -2,6 +2,8 @@
 
 Herramienta para que los colegios que viajan con sus grupos gestionen el programa completo en un solo sitio. Parte del documento funcional de Carlos V (septiembre de 2026) y del plan de `docs/PLAN.md` (apartado 3, unas 330 h).
 
+**Pantallas ocultas (23/12/2026):** a producción sale solo el evaluador. `/admin/grupos`, `/grupos` y `/programa` redirigen y el botón de `/admin` no sale, también en QA. Para volver a enseñarlas: `NEXT_PUBLIC_GESTOR_GRUPOS=1` al compilar. La API y el enlace de grupo del test no cambian: dependen de `GRUPOS_ACTIVO`.
+
 **Estado (6/12/2026):** MVP en QA con cuentas por rol (4/12) y API para Zoho (6/12). Producción no lo tiene: todo el gestor está detrás de `GRUPOS_ACTIVO=1`, que solo está en el `.env` de QA. Sin esa variable las rutas responden 404, las páginas dicen «no disponible» y las tablas `g_*` no se crean.
 
 ## Qué hay
